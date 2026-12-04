@@ -117,11 +117,6 @@ canonical_units <- function(swc_long) {
   }
   WATER_ESTABLISHED_UNIT_TARGETS[present]
 }
-# Resolve the canonical unit for one code against a precomputed map, falling back
-# to the raw string when the analyte isn't mapped (defensive).
-canon_unit_of <- function(code, map, fallback = NA_character_) {
-  u <- unname(map[code]); ifelse(is.na(u), fallback, u)
-}
 
 # Reconcile the legacy or current bundle once at load. The same function is used
 # by app.R and build_search_index.R, so the UI, exports, metadata, wide matrix,
@@ -375,10 +370,6 @@ map_colour_scale <- function(value, code = NULL, p_lo = 0.05, p_hi = 0.95) {
 analyte_display <- function(code) {
   d <- ANALYTE_TBL$display[match(code, ANALYTE_TBL$code)]
   ifelse(is.na(d), code, d)
-}
-analyte_indicator <- function(code) {
-  d <- ANALYTE_TBL$indicator[match(code, ANALYTE_TBL$code)]
-  ifelse(is.na(d), "", d)
 }
 # Vectorized: works for scalars AND whole columns (used inside plotly/ggplot formulas)
 pretty_unit <- function(neon_unit, code = NULL) {
@@ -780,18 +771,6 @@ METHOD_CHANGE_DATE <- as.Date("2019-07-01")
 spans_method_change <- function(code, d1, d2) {
   isTRUE(code %in% METHOD_CHANGE_2019) && isTRUE(d1 < METHOD_CHANGE_DATE) &&
     isTRUE(d2 >= METHOD_CHANGE_DATE)
-}
-
-# Dashed vertical marker + small label at the 2019-07-01 method change (plotly).
-add_method_change_marker <- function(p, color = "#8a949c") {
-  plotly::layout(p,
-    shapes = list(list(type = "line", xref = "x", yref = "paper",
-                       x0 = METHOD_CHANGE_DATE, x1 = METHOD_CHANGE_DATE, y0 = 0, y1 = 1,
-                       line = list(color = color, width = 1.2, dash = "dash"))),
-    annotations = list(list(x = METHOD_CHANGE_DATE, y = 1, xref = "x", yref = "paper",
-                            text = "lab method change", showarrow = FALSE,
-                            xanchor = "left", yanchor = "top", xshift = 3,
-                            font = list(size = 10, color = color))))
 }
 # Does a series mix detection-limit eras? TRUE when one calendar year is >= 50%
 # below detection while another is <= 10% (a DL regime change, e.g. Br), or the

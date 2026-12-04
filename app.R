@@ -230,7 +230,7 @@ aqua_theme <- bs_theme(
   version = 5,
   # Light "desert-day" base (the app DEFAULTS to light); the brand teal #0E7C9B is
   # kept as primary for chart/cover cohesion. The dark-mode system + the dark
-  # command-band / value-box info-boxes are carried in the bs_add_rules() CSS below.
+  # value-box info-boxes are carried in the bs_add_rules() CSS below.
   bg = "#FBFDFE", fg = "#16243a",
   primary = "#0E7C9B", secondary = "#4A6575",   # darkened for >=4.5:1 contrast on white (.scope-note token)
   success = "#3f9a52", info = "#2f8fc4", warning = "#d6a31c", danger = "#e0685a",
@@ -458,13 +458,13 @@ aqua_theme <- bs_theme(
                border-color:rgba(110,230,196,.4); }
     [data-bs-theme='dark'] .qc-pill .bi { color:#6ee6c4 !important; }
 
-    /* (the navbar command band + value-box dark info-box treatment now live in
-       the DESERT-NIGHT block below, replacing the old water-flow gradient) */
+    /* (the value-box dark info-box treatment lives in the DESERT-NIGHT block
+       below, replacing the old water-flow gradient) */
 
     /* =====================================================================
        DESERT-NIGHT design tokens. The app DEFAULTS to light (:root = desert-
-       day), but the prominent INFO BOXES (the command-band navbar + the
-       value boxes) wear the dark desert-night scheme in BOTH modes (the
+       day), but the prominent INFO BOXES (the value boxes) wear the dark
+       desert-night scheme in BOTH modes (the
        'light page, dark hero' cascade look). Toggling dark swaps the tokens.
        ===================================================================== */
     :root {
@@ -495,42 +495,8 @@ aqua_theme <- bs_theme(
         linear-gradient(180deg, #04111e 0%, #020a13 100%);
     }
 
-    /* ====================================================================== *
-     *  PREMIUM DESERT-NIGHT: the navbar becomes a dark COMMAND BAND with a   *
-     *  drifting starfield + teal/coral/gold nebula, in BOTH modes. Every      *
-     *  animation is prefers-reduced-motion gated at the bottom.               *
-     * ====================================================================== */
-    @keyframes wcStars { to { background-position: 0 220px, 0 220px, 0 220px, 0 220px; } }
+    /* the value-box sheen sweep; reduced-motion gated at the bottom */
     @keyframes wcSheen { 0% { left:-65%; opacity:0; } 12% { opacity:.85; } 100% { left:135%; opacity:0; } }
-    @keyframes wcFloat { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
-
-    .navbar, .bslib-page-navbar > .navbar {
-      position: relative; overflow: hidden;
-      background-image: radial-gradient(125% 150% at 16% -12%, #0e4a66 0%, #08233a 46%, #04111e 100%) !important;
-      background-size: auto !important; animation: none !important;        /* swap the old water-flow for the command band */
-      box-shadow: 0 14px 40px rgba(3,8,20,.42), inset 0 -1px 0 rgba(52,198,216,.20) !important;
-    }
-    .navbar > * { position: relative; z-index: 1; }
-    .navbar::before {                /* drifting starfield */
-      content:''; position:absolute; inset:0; z-index:0; pointer-events:none; opacity:.55;
-      background-repeat: repeat; background-size: 210px 220px,210px 220px,210px 220px,210px 220px;
-      background-image:
-        radial-gradient(1.4px 1.4px at 30px 40px, rgba(255,255,255,.6), transparent),
-        radial-gradient(1.2px 1.2px at 150px 90px, rgba(150,230,255,.5), transparent),
-        radial-gradient(1.5px 1.5px at 90px 175px, rgba(74,163,224,.4), transparent),
-        radial-gradient(1.1px 1.1px at 175px 28px, rgba(110,230,196,.5), transparent);
-      animation: wcStars 120s linear infinite;
-    }
-    .navbar::after {                 /* aqua/blue/mint nebula */
-      content:''; position:absolute; inset:0; z-index:0; pointer-events:none; opacity:.6;
-      background:
-        radial-gradient(120px 120px at 8% 40%, rgba(52,198,216,.16), transparent 70%),
-        radial-gradient(150px 150px at 88% 24%, rgba(74,163,224,.12), transparent 70%),
-        radial-gradient(120px 120px at 60% 96%, rgba(110,230,196,.10), transparent 70%);
-    }
-    .navbar .navbar-brand, .navbar .navbar-brand * { color: #6ee6f0 !important; }
-    .navbar .navbar-brand .bi { color: #34c6d8 !important;
-      display:inline-block; animation: wcFloat 4.5s ease-in-out infinite; }
 
     /* ---- DARK 'info-box' value boxes on the LIGHT page (the cascade look) ---- *
      * bslib value_box() renders as .value-box with a bg-{theme} utility. We
@@ -571,12 +537,11 @@ aqua_theme <- bs_theme(
       box-shadow: 0 18px 36px rgba(0,0,0,.5), 0 0 0 1px rgba(52,198,216,.32) !important; }
 
     @media (prefers-reduced-motion: reduce) {
-      .navbar::before, .vb-door .value-box::before { animation: none !important; }
-      .navbar .navbar-brand .bi { animation: none !important; }
+      .vb-door .value-box::before { animation: none !important; }
       .value-box:hover, .vb-door:hover { transform: none; }
     }
 
-    /* ============ in-app mascot: loader · splash guide · celebration ============ */
+    /* ============ in-app mascot: loader · splash guide ============ */
     .mascot { display:block; width:100%; height:auto; overflow:visible; }
     .mascot-ear-l, .mascot-ear-r { transform-box:fill-box; transform-origin:50% 88%; }
     .mascot-eyes { transform-box:fill-box; transform-origin:center; }
@@ -585,7 +550,6 @@ aqua_theme <- bs_theme(
     @keyframes mascotEarR { 0%,100% { transform: rotate(0); } 50% { transform: rotate(9deg); } }
     @keyframes mascotBlink { 0%,92%,100% { transform: scaleY(1); } 96% { transform: scaleY(.1); } }
     /* loader: the droplet bobs + blinks while data loads */
-    .load-spin.mascot-spin { font-size:0; width:92px; height:auto; margin:0 auto 6px; animation:none; }
     .mascot-spin .mascot { animation: mascotBob 1.5s ease-in-out infinite; }
     .mascot-spin .mascot-ear-l { animation: mascotEarL 1.5s ease-in-out infinite; }
     .mascot-spin .mascot-ear-r { animation: mascotEarR 1.5s ease-in-out infinite; }
@@ -603,22 +567,11 @@ aqua_theme <- bs_theme(
     [data-bs-theme='dark'] .splash-guide .sg-bubble { color:#6ee6f0; }
     .splash-guide.wave .sg-mascot { transform-box:fill-box; transform-origin:50% 90%; animation: mascotWave 1s ease 3; }
     @keyframes mascotWave { 0%,100% { transform: rotate(0); } 25% { transform: rotate(-10deg); } 75% { transform: rotate(10deg); } }
-    /* celebration: the droplet hops up + fades on a notable find */
-    .mascot-cheer { position:fixed; left:50%; bottom:7%; width:118px; z-index:5000; pointer-events:none;
-      transform:translateX(-50%); animation: mascotCheerPop 1.7s ease forwards; }
-    @keyframes mascotCheerPop {
-      0% { opacity:0; transform:translate(-50%,42px) scale(.6); }
-      20% { opacity:1; transform:translate(-50%,-12px) scale(1.06); }
-      45% { transform:translate(-50%,-34px) scale(1); }
-      72% { transform:translate(-50%,-24px) scale(1); }
-      100% { opacity:0; transform:translate(-50%,-66px) scale(.9); }
-    }
     @media (max-width:640px) { .splash-guide { display:none; } }
     @media (prefers-reduced-motion: reduce) {
       .mascot-spin .mascot, .mascot-spin .mascot-ear-l, .mascot-spin .mascot-ear-r, .mascot-spin .mascot-eyes,
       .splash-guide .sg-mascot .mascot, .splash-guide .sg-mascot .mascot-ear-l, .splash-guide .sg-mascot .mascot-ear-r,
       .splash-guide .sg-mascot .mascot-eyes, .splash-guide.wave .sg-mascot { animation:none !important; }
-      .mascot-cheer { display:none; }
     }
 
     /* ====================================================================== *
@@ -950,23 +903,6 @@ function wcVeilOff(){ var o=document.getElementById('wcOverlay'); if(o) o.style.
    load. The veil now fires only on genuinely data-bound changes. */
 var WC_HEAVY=['site','analyte_secondary','dates','preset','cor_method','ts_mode','site_b','swap','full_range'];
 /* (the shiny:inputchanged / shiny:idle veil listeners live in APP_LISTENERS_JS) */
-
-/* ---- mascot celebration: the droplet hops up + fades on a notable find ----
-   This app has no confetti yet, so mascotCheer() is wired but unused; it clones
-   the loader mascot into a transient .mascot-cheer, ready for any future call. */
-function mascotCheer(big){
-  try {
-    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    var src = document.querySelector('#wcOverlay .mascot');
-    if (!src) return;
-    var wrap = document.createElement('div');
-    wrap.className = 'mascot-cheer';
-    wrap.appendChild(src.cloneNode(true));
-    document.body.appendChild(wrap);
-    setTimeout(function(){ if (wrap.parentNode) wrap.parentNode.removeChild(wrap); }, 1700);
-  } catch (e) {}
-}
-
 ")
 
 ## ---- JS: delegated listeners, each registration isolated ------------------
@@ -2811,12 +2747,6 @@ server <- function(input, output, session) {
   observeEvent(list(main_a(), dates_d(), input$site, narrow()), {
     draw_site_markers(leaflet::leafletProxy("map"), main_a(), dates_d(), input$site)
   }, ignoreInit = TRUE)
-
-  output$map_footer <- renderUI({
-    HTML(sprintf("Markers coloured by the median <b>%s</b> at each site over the selected window (darker = higher);
-                  grey = not measured there, or mostly below the detection limit. The selected site is ringed.",
-                 analyte_display(main_a())))
-  })
 
   # ---- Map site-picker: tap a marker -> its choice popup (Explore | About) ----
   # The choice card is bound DIRECTLY into each leaflet marker popup (see
