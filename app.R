@@ -59,7 +59,7 @@ add_suite_basemap <- function(map, basemap = "light_all", noWrap = FALSE) {
       urlTemplate = sprintf(
         "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_%s_Gray_Base/MapServer/tile/{z}/{y}/{x}",
         if (identical(variant, "dark_all")) "Dark" else "Light"),
-      attribution = 'Tiles &copy; Esri &mdash; Esri, HERE, Garmin, &copy; OpenStreetMap contributors',
+      attribution = 'Tiles &copy; Esri &middot; Esri, HERE, Garmin, &copy; OpenStreetMap contributors',
       options = leaflet::tileOptions(maxNativeZoom = 16, maxZoom = 19, noWrap = noWrap))
   }
 }
@@ -1168,7 +1168,7 @@ ui <- page_fillable(
     p(class = "data-through", data_through_txt()),
     p(class = "splash-orient",
       tags$b("Tap a site on the map"), " (coloured by the analyte you choose) to explore it, or pick one by name below. ",
-      tags$b(paste0(nrow(site_tbl), " aquatic sites")), ", from desert streams to arctic lakes."),
+      tags$b(paste0(nrow(site_tbl), " aquatic sites"), .noWS = "after"), ", from desert streams to arctic lakes."),
 
     # FLAGSHIP — the best 3 seconds: load Sycamore Creek + the flagship pair and
     # land straight on the Relationship fit (r ~ 0.86).
@@ -1188,8 +1188,9 @@ ui <- page_fillable(
                      selected = DEF_A[1], width = "100%")),
     div(class = "splash-map-wrap",
       withSpinner(leafletOutput("map", height = 540), type = 8, color = "#0E7C9B", hide.ui = TRUE)),
+    # name both cases draw_site_markers() greys out: no value, or mostly below DL
     div(class = "splash-map-hint", bs_icon("palette"),
-        " Darker = higher · grey = not measured here."),
+        " Darker = higher median · grey = not measured here, or mostly below the detection limit."),
 
     # BY-NAME PANEL (the by-name path) — site + date window + an Explore button.
     div(class = "select-panel",
@@ -1335,10 +1336,10 @@ ui <- page_fillable(
     nav_panel(
       "Correlations", icon = bs_icon("bar-chart-steps"),
       card(full_screen = TRUE,
-        card_header(div(class = "d-flex justify-content-between align-items-center gap-3",
+        card_header(div(class = "d-flex justify-content-between align-items-center gap-3 flex-wrap",
                         span("Main analyte vs every other analyte"),
-                        div(class = "d-flex align-items-center gap-2",
-                            checkboxInput("cor_bh", "BH q", value = FALSE, width = "auto"),
+                        div(class = "d-flex align-items-center gap-2 flex-wrap",
+                            checkboxInput("cor_bh", "Adjusted p", value = FALSE, width = "auto"),
                             radioButtons("cor_method", NULL, inline = TRUE,
                               choices = c("Spearman" = "spearman", "Pearson" = "pearson"),
                               selected = "spearman"),
@@ -1356,7 +1357,7 @@ ui <- page_fillable(
           "Top 18 shown above (open <b>Show all analytes</b> for the full table). <b style='color:#0E7C9B'>Teal</b> = reliable,
            <b style='color:#9aa0a6'>grey</b> = under 8 paired samples or &gt; 25% below detection. Computed on
            co-sampled dates only; screening many analytes at once inflates chance findings, so treat them as hypothesis-generating,
-           not confirmatory. Toggle <b>BH q</b> for Benjamini-Hochberg false-discovery-adjusted p-values.")))
+           not confirmatory. Tick <b>Adjusted p</b> to add Benjamini-Hochberg false-discovery q and an effective-n p-value to the full table.")))
     ),
     nav_panel(
       "Seasonal pattern", icon = bs_icon("calendar3"),
@@ -1918,9 +1919,13 @@ server <- function(input, output, session) {
       if (!length(v)) return("n/a")
       paste0(signif(tail(v, 1), 4), if (nzchar(u)) paste0(" ", u) else "")
     }
+    # say when the latest value is from: the two analytes can be sampled on
+    # different schedules, so "latest" alone can hide a years-old number
     n_txt <- function(d) {
       k <- sum(d$belowDetection %in% 1)
-      paste0("latest of ", nrow(d), " samples", if (k > 0) paste0(" (", k, " below DL)") else "")
+      when <- d$collectDate[is.finite(d$value)]
+      paste0(if (length(when)) paste0("latest, ", format(max(when), "%b %Y"), " · ") else "",
+             nrow(d), " samples", if (k > 0) paste0(" (", k, " below DL)") else "")
     }
     latestA <- latest(ma, unitA); latestB <- latest(sb, unitB)
     r <- if (n >= 8) suppressWarnings(stats::cor(p$x, p$y, method = "spearman")) else NA_real_
