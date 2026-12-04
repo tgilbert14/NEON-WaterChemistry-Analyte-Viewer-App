@@ -642,12 +642,90 @@ plotly_theme <- function(p, mode = "light", big = FALSE) {
          bgcolor = "rgba(4,17,30,.96)", bordercolor = "#34c6d8")
   else
     list(font = list(size = if (big) 15 else 12))
-  plotly::layout(p,
+  p <- plotly::layout(p,
     paper_bgcolor = bg, plot_bgcolor = bg,
     font = list(family = "Inter", color = fg, size = if (big) 15 else 12),
     hoverlabel = hl,
     xaxis = list(gridcolor = grid, zerolinecolor = grid),
     yaxis = list(gridcolor = grid, zerolinecolor = grid))
+  fit_gg_labels(p, big)
+}
+
+# Break a plotly label into lines of at most `width` characters: whole " · "
+# segments first, words only inside a segment that is still too long. Returns
+# the text (with <br>) and its line count. A label that already has breaks or
+# carries tag attributes (a styled <span>) is returned unchanged.
+wrap_plotly_label <- function(s, width) {
+  keep <- list(text = s, lines = 1L)
+  if (!is.character(s) || length(s) != 1L || is.na(s) || !is.finite(width)) return(keep)
+  if (grepl("<[A-Za-z]+[[:space:]]", s) || grepl("<br|\n", s)) return(keep)
+  bold <- grepl("^[[:space:]]*<b>", s) && grepl("</b>[[:space:]]*$", s)
+  core <- trimws(gsub("^[[:space:]]*<b>|</b>[[:space:]]*$", "", s))
+  if (nchar(core) <= width) return(keep)
+  out <- character(0)
+  for (sg in strsplit(core, " · ", fixed = TRUE)[[1]]) {
+    k <- length(out)
+    if (k && nchar(out[k]) + 3L + nchar(sg) <= width) out[k] <- paste(out[k], sg, sep = " · ")
+    else out <- c(out, strwrap(sg, width))
+  }
+  txt <- paste(out, collapse = "<br>")
+  list(text = if (bold) paste0("<b>", txt, "</b>") else txt, lines = length(out))
+}
+
+# ggplotly copies the ggplot title and axis titles into a built layout at their
+# print size, and plotly never wraps text: a long title ran off its card (the
+# climatology "n = ..." was cut even on desktop) and long titles, axis titles
+# and analyte labels ran off a phone. Anchor the title to the whole figure,
+# size it for a card, wrap what is too long (more of it on a phone), and give
+# each added line room in the margin. plot_ly charts keep their titles in
+# layout attributes, not here, and are left alone.
+fit_gg_labels <- function(p, big = FALSE) {
+  L <- p$x$layout
+  if (is.null(L) || is.null(L$margin)) return(p)
+  m <- L$margin
+  ttl <- L$title$text
+  if (is.character(ttl) && length(ttl) == 1L && nzchar(trimws(ttl))) {
+    size <- min(L$title$font$size %||% 17, if (big) 15 else 17)
+    w <- wrap_plotly_label(ttl, if (big) 34 else 70)
+    p$x$layout$title$text <- w$text
+    p$x$layout$title$font$size <- size
+    p$x$layout$title$xref <- "container"
+    p$x$layout$title$x <- 0
+    p$x$layout$title$xanchor <- "left"
+    p$x$layout$title$pad <- list(l = 10)
+    if (big) {
+      # touch screens show the modebar all the time: start the title below it
+      p$x$layout$title$yref <- "container"
+      p$x$layout$title$y <- 1
+      p$x$layout$title$yanchor <- "top"
+      p$x$layout$title$pad <- list(l = 10, t = 44)
+      m$t <- 44 + w$lines * 1.3 * size + 8
+    } else {
+      m$t <- (m$t %||% 40) + (w$lines - 1L) * 1.25 * size
+    }
+  }
+  if (big) for (ax in c("xaxis", "yaxis")) {
+    at <- L[[ax]]$title$text
+    if (is.character(at) && length(at) == 1L && nzchar(trimws(at))) {
+      size <- min(L[[ax]]$title$font$size %||% 13, 13)
+      w <- wrap_plotly_label(at, if (ax == "xaxis") 26 else 30)
+      p$x$layout[[ax]]$title$text <- w$text
+      p$x$layout[[ax]]$title$font$size <- size
+      side <- if (ax == "xaxis") "b" else "l"
+      m[[side]] <- (m[[side]] %||% 40) + (w$lines - 1L) * 1.25 * size
+    }
+    tk <- L[[ax]]$ticktext
+    if (is.character(tk) && any(nchar(tk) > 20L)) {
+      # long category labels (the correlation screen's analyte names)
+      p$x$layout[[ax]]$ticktext <- vapply(tk, function(s) wrap_plotly_label(s, 20)$text, "",
+                                          USE.NAMES = FALSE)
+      p$x$layout[[ax]]$tickfont$size <- min(L[[ax]]$tickfont$size %||% 11, 11)
+    } else if (is.character(tk) && length(tk) > 6L && all(tk %in% month.abb)) {
+      p$x$layout[[ax]]$ticktext <- substr(tk, 1L, 1L)   # J F M ... D: twelve fit on a phone
+    }
+  }
+  p$x$layout$margin <- m
+  p
 }
 
 plotly_clean <- function(p, filename = "neon_analyte_chart") {

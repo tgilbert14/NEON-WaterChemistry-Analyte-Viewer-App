@@ -2117,7 +2117,8 @@ server <- function(input, output, session) {
       labs(x = axis_title(A, unitA), y = axis_title(B, unitB),
            title = paste0(analyte_display(B), " vs ", analyte_display(A)), subtitle = sub) +
       theme_neon()
-    ggplotly(pp, tooltip = "text") |> layout(legend = list(orientation = "h", y = -0.2)) |>
+    # on a phone the x-axis title wraps to two lines: drop the legend below it
+    ggplotly(pp, tooltip = "text") |> layout(legend = list(orientation = "h", y = if (narrow()) -0.32 else -0.2)) |>
       plotly_theme(mode(), narrow()) |> plotly_clean(paste0(input$site, "_", A, "_vs_", B, "_regression"))
   }, mode()) })
 
@@ -2175,8 +2176,12 @@ server <- function(input, output, session) {
                      ifelse(heavy_censor, sprintf("<br>⚠ %.0f%% below detection, exploratory only", 100 * pct_below), ""),
                      ifelse(!reliable & !heavy_censor, "<br>⚠ low n, interpret with care", ""))), size = 3.2) +
       scale_color_manual(values = c(`TRUE` = COL$main, `FALSE` = "#BBBBBB")) +
-      scale_x_continuous(limits = c(-1, 1), breaks = seq(-1, 1, .5)) +
-      labs(x = paste0(tools::toTitleCase(input$cor_method), " correlation with ", analyte_display(main_a())), y = NULL) +
+      # a phone's narrow plot area fits three ticks without overlap
+      scale_x_continuous(limits = c(-1, 1), breaks = if (isTRUE(narrow())) c(-1, 0, 1) else seq(-1, 1, .5)) +
+      # an axis title centres on the plot area, which the analyte names push far
+      # right on a phone: there the label becomes the (left-anchored) title
+      { xlab <- paste0(tools::toTitleCase(input$cor_method), " correlation with ", analyte_display(main_a()))
+        if (isTRUE(narrow())) labs(x = NULL, y = NULL, title = xlab) else labs(x = xlab, y = NULL) } +
       theme_neon() + theme(legend.position = "none", axis.text.y = element_text(size = 10.5))
     ggplotly(pp, tooltip = "text") |> layout(margin = list(l = 10)) |>
       plotly_theme(mode(), narrow()) |> plotly_clean(paste0(input$site, "_correlations"))
@@ -2277,6 +2282,17 @@ server <- function(input, output, session) {
     out <- tibble(ym = full$ym, observed = full$v, any_bdl = full$any_bdl %in% TRUE,
                   trend = cmp$trend, seasonal = cmp$seasonal, remainder = cmp$remainder)
     unit <- pretty_unit(df$units[1], main_a())
+    # the disclosure line, wrapped to the card so no clause is cut off (a phone
+    # gets one or two clauses per line)
+    cap <- wrap_plotly_label(paste(c(
+      sprintf("%d of %d months real", n_real, n_tot),
+      sprintf("%d interpolated before decomposition", n_fill),
+      paste0("n = ", n_all, if (k_bdl > 0) paste0(" (", k_bdl, " below DL)") else ""),
+      if (show_mc) "lab method change Jul 2019 (lower detection limits)",
+      if (mixes_dl) "trend partly tracks the detection limit"), collapse = " · "),
+      if (isTRUE(narrow())) 44 else 92)
+    ytitle <- list(text = axis_title(main_a(), df$units[1]))
+    if (isTRUE(narrow())) ytitle <- list(text = wrap_plotly_label(ytitle$text, 30)$text, font = list(size = 13))
     p1 <- plot_ly(out, x = ~ym) |>
       add_trace(data = out |> filter(!any_bdl), y = ~observed, type = "scatter", mode = "markers",
                 name = "observed", marker = list(color = "rgba(120,130,140,.6)", size = 5),
@@ -2293,16 +2309,15 @@ server <- function(input, output, session) {
       add_trace(data = out, y = ~(trend + seasonal), type = "scatter", mode = "lines", name = "trend + seasonal",
                 line = list(color = COL$secondary, width = 1.4, dash = "dot"), opacity = .8,
                 hovertemplate = "%{y:.3g}<extra></extra>") |>
-      layout(yaxis = list(title = axis_title(main_a(), df$units[1])), xaxis = list(title = ""),
-             legend = list(orientation = "h", y = -0.18, x = 0), margin = list(t = 46, b = 64),
-             title = list(
-               text = paste0("<span style='font-size:11.5px;color:#9aa4ad;font-weight:400'>",
-                             n_real, " of ", n_tot, " months real · ", n_fill, " interpolated before decomposition",
-                             " · n = ", n_all, if (k_bdl > 0) paste0(" (", k_bdl, " below DL)") else "",
-                             if (show_mc) " · lab method change Jul 2019 (lower detection limits)" else "",
-                             if (mixes_dl) " · trend partly tracks the detection limit" else "",
-                             "</span>"),
-               x = 0, xanchor = "left", y = 0.99, yanchor = "top"))
+      # the caption's size lives on title.font (not an inline span) so plotly can
+      # measure its lines; on a touch screen it starts below the modebar
+      layout(yaxis = list(title = ytitle),
+             xaxis = list(title = ""),
+             legend = list(orientation = "h", y = -0.18, x = 0),
+             margin = list(t = (if (isTRUE(narrow())) 44 else 16) + 15 * cap$lines + 8, b = 64),
+             title = list(text = cap$text, font = list(size = 11.5, color = "#9aa4ad"),
+                          xref = "container", x = 0, xanchor = "left", pad = list(l = 10, t = if (isTRUE(narrow())) 44 else 16),
+                          yref = "container", y = 1, yanchor = "top"))
     if (nrow(df)) p1 <- add_time_context(p1, main_a(), min(df$collectDate), max(df$collectDate), D$built)
     p1 |> plotly_theme(mode(), narrow()) |> plotly_clean(paste0(input$site, "_STL"))
   }, mode()) })
