@@ -94,7 +94,9 @@ jobs:
       - name: Parse every R file
         run: |
           set -euo pipefail
-          Rscript --vanilla -e 'fs <- system2("git", c("ls-files", "*.R"), stdout = TRUE); stopifnot(length(fs) > 0); for (f in fs) invisible(parse(f)); cat("Parsed", length(fs), "R files.\n")'
+          # shQuote keeps the shell from expanding *.R to the two root files; the
+          # "/" check fails the step if that regression ever comes back
+          Rscript --vanilla -e 'fs <- system2("git", c("ls-files", shQuote("*.R")), stdout = TRUE); stopifnot(length(fs) > 0, any(grepl("/", fs, fixed = TRUE))); for (f in fs) invisible(parse(f)); cat("Parsed", length(fs), "R files.\n")'
 
       - name: Run every test
         run: |

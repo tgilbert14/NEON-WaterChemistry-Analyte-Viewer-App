@@ -263,7 +263,8 @@ jobs:
             exit 1
           fi
           # shellcheck disable=SC2016 # the single-quoted program is R, not shell
-          Rscript --vanilla -e 'fs <- system2("git", c("ls-files", "*.R"), stdout = TRUE); stopifnot(length(fs) > 0); for (f in fs) invisible(parse(f)); cat("Parsed", length(fs), "R files.\n")'
+          # shQuote keeps the shell from expanding *.R to the two root files
+          Rscript --vanilla -e 'fs <- system2("git", c("ls-files", shQuote("*.R")), stdout = TRUE); stopifnot(length(fs) > 0, any(grepl("/", fs, fixed = TRUE))); for (f in fs) invisible(parse(f)); cat("Parsed", length(fs), "R files.\n")'
           bash -n scripts/connect_runtime_smoke.sh scripts/post_deploy_smoke.sh
           git diff --check
 
