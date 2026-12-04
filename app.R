@@ -1591,9 +1591,12 @@ server <- function(input, output, session) {
         tags$p("Pick one NEON aquatic site, then compare any two of its analytes through time, against each other and across seasons."),
         tags$p("NEON Surface Water Chemistry data (DP1.20093.001), saved with the app."),
         footer = actionButton("start", "Start", class = "btn-primary")))
+      # easyClose lets Escape or a backdrop click dismiss it without Start, so
+      # mark it seen when shown: otherwise it came back on every visit
+      session$sendCustomMessage("neon_set_seen", TRUE)
     }
   })
-  # Start always counts as "seen": the welcome shows once per device
+  # Start closes it (and still marks it seen): the welcome shows once per device
   observeEvent(input$start, {
     session$sendCustomMessage("neon_set_seen", TRUE)
     removeModal()
