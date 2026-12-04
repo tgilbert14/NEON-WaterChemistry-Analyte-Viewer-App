@@ -1437,7 +1437,7 @@ ui <- page_fillable(
               textOutput("search_summary", inline = TRUE))),
 
         uiOutput("search_empty"),
-        div(style = "min-height:340px; overflow-x:auto; width:100%",
+        div(style = "overflow-x:auto; width:100%",
             DTOutput("search_table", width = "100%")),
         card_footer(class = "scope-note",
           "Click a site code, or its ", tags$b("Go to site"), " button, to load it from the bundle and open it on the map. ",
@@ -3041,8 +3041,12 @@ server <- function(input, output, session) {
     rng <- search_range(); u <- search_unit()
     lab <- tagList(bs_icon("123"), if (identical(input$search_op, "between")) " Low value" else " Value",
                    if (nzchar(u)) span(class = "scope-note", paste0(" (", u, ")")) else NULL)
+    # start at the median of the site medians, so about half the network matches
+    # (the midpoint of the range left one saline site matching for conductance)
+    v <- search_analyte_rows()$median; v <- v[is.finite(v)]
     numericInput("search_val1", label = lab,
-                 value = signif(stats::median(rng), 3), step = .nice_step(rng), width = "100%")
+                 value = signif(if (length(v)) stats::median(v) else mean(rng), 3),
+                 step = .nice_step(rng), width = "100%")
   })
   output$search_val2_ui <- renderUI({
     rng <- search_range(); u <- search_unit()
@@ -3135,7 +3139,8 @@ server <- function(input, output, session) {
     # escape every column except the two that carry our own link/button HTML
     datatable(df, escape = setdiff(seq_len(ncol(df)), c(1L, j_btn + 1L)),
               rownames = FALSE, selection = "none",
-              options = list(pageLength = 15, dom = "ftip", order = list(), scrollX = TRUE,
+              # at most one row per site (34): one scrolling list, no pager
+              options = list(paging = FALSE, dom = "ft", order = list(), scrollX = TRUE,
                              columnDefs = list(
                                list(orderable = FALSE, targets = c(0L, j_btn)),
                                list(orderData = j_hid[1], targets = j_med),
