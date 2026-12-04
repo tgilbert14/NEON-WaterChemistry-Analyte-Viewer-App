@@ -359,7 +359,9 @@ aqua_theme <- bs_theme(
     .top-bar-brand .tb-title { font-weight:800; font-size:15px; color:var(--pine2);
                                letter-spacing:.2px; white-space:nowrap; }
     .top-bar-actions { display:flex; align-items:center; gap:12px; }
-    .top-bar-actions .tb-help { min-height:44px; display:inline-flex; align-items:center; font-weight:700; }
+    .top-bar-actions .tb-help { min-height:44px; min-width:44px; display:inline-flex; align-items:center;
+                                justify-content:center; font-weight:700; }
+    .top-bar-actions .tb-help .tb-label { margin-left:.3rem; }
     .tb-theme { display:flex; align-items:center; gap:6px; }
     .tb-theme-lab { color:var(--muted); font-size:15px; display:inline-flex; align-items:center; }
     .tb-theme .form-check, .tb-theme bslib-input-dark-mode { min-height:44px; display:inline-flex; align-items:center; }
@@ -369,7 +371,8 @@ aqua_theme <- bs_theme(
     @media (max-width:560px) {
       .top-bar { padding:7px 2px; }
       .top-bar-brand .tb-title { font-size:13.5px; white-space:normal; }
-      .top-bar-actions .tb-help .bi + * { display:none; } /* icon-only help on tiny screens */
+      .top-bar-actions .tb-help .tb-label { display:none; } /* icon-only help on tiny screens */
+      .top-bar-actions .tb-suite { white-space:nowrap; }
     }
 
     /* ---- context band (sticky 'what am I looking at + how do I switch') ---- */
@@ -395,6 +398,10 @@ aqua_theme <- bs_theme(
     [data-bs-theme='dark'] .cb-change:hover, [data-bs-theme='dark'] .cb-report:hover {
                             background:rgba(52,198,216,.16); color:#bdf2f7; }
     @media (max-width:560px) {
+      /* sticky, the wrapped band covered a third of a phone screen: let it scroll away */
+      .context-band { position:static; }
+      /* the analyte names wrap to two lines on a phone: give the 18 rows room */
+      #cor_lolli { height:720px !important; }
       .context-band .cb-armed { flex-basis:100%; order:3; }
       .context-band .cb-actions { margin-left:0; flex:1 1 100%; flex-wrap:wrap; row-gap:.3rem; }
       .card-header .btn-group { flex-wrap:wrap; }
@@ -1135,8 +1142,8 @@ ui <- page_fillable(
       tags$a(class = "tb-suite", href = "https://tgilbert14.github.io/NEON-Driver-Cascade/",
              target = "_blank", rel = "noopener",
              bs_icon("diagram-3"), "Whole suite: Response Atlas"),
-      actionButton("about", tagList(bs_icon("question-circle"), " How it works"),
-                   class = "btn-outline-secondary btn-sm tb-help"),
+      actionButton("about", tagList(bs_icon("question-circle"), tags$span(class = "tb-label", "How it works")),
+                   class = "btn-outline-secondary btn-sm tb-help", `aria-label` = "How it works"),
       div(class = "tb-theme",
         tags$span(class = "tb-theme-lab", bs_icon("circle-half")),
         input_dark_mode(id = "color_mode", mode = "light")))   # DEFAULT LIGHT (dark info-boxes on a light page)
@@ -1298,7 +1305,7 @@ ui <- page_fillable(
     nav_panel(
       "Compare", icon = bs_icon("graph-up"),
       card(full_screen = TRUE,
-        card_header(div(class = "d-flex justify-content-between align-items-center gap-3",
+        card_header(div(class = "d-flex justify-content-between align-items-center gap-3 flex-wrap",
                         span("Two analytes through time"),
                         div(class = "d-flex align-items-center gap-2",
                             radioButtons("ts_mode", NULL, inline = TRUE,
