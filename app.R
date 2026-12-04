@@ -2360,9 +2360,12 @@ server <- function(input, output, session) {
   # the only slider-dependent piece: the live point estimate
   pred_yhat <- reactive({
     b <- pred_base(); if (b$status != "ok") return(NA_real_)
-    newd <- as.data.frame(lapply(b$preds, function(p) input[[paste0("pred_", p)]]))
-    names(newd) <- b$preds
-    if (any(vapply(newd, function(x) is.null(x) || !is.finite(x), logical(1)))) return(NA_real_)
+    # a slider is NULL until its renderUI binds (and never exists for a predictor
+    # with no finite values in the window): wait with NA instead of erroring
+    vals <- lapply(b$preds, function(p) input[[paste0("pred_", p)]])
+    ok <- vapply(vals, function(x) length(x) == 1 && is.numeric(x) && is.finite(x), logical(1))
+    if (!all(ok)) return(NA_real_)
+    newd <- as.data.frame(stats::setNames(vals, b$preds), check.names = FALSE)
     tryCatch(as.numeric(stats::predict(b$fit, newd)), error = function(e) NA_real_)
   })
 
@@ -3033,13 +3036,13 @@ server <- function(input, output, session) {
     }
     op <- input$search_op %||% "gt"
     v1 <- suppressWarnings(as.numeric(input$search_val1))
-    if (!is.finite(v1)) return(r[0, ])   # wait for a value
+    if (length(v1) != 1 || !is.finite(v1)) return(r[0, ])   # wait for a value (NULL until bound)
     keep <- switch(op,
       gt = r$median >  v1,
       lt = r$median <  v1,
       between = {
         v2 <- suppressWarnings(as.numeric(input$search_val2))
-        if (!is.finite(v2)) return(r[0, ])
+        if (length(v2) != 1 || !is.finite(v2)) return(r[0, ])
         lo <- min(v1, v2); hi <- max(v1, v2)
         r$median >= lo & r$median <= hi
       })
