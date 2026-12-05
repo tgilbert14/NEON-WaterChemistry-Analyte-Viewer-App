@@ -2603,15 +2603,17 @@ server <- function(input, output, session) {
             hovertemplate = ~paste0("<b>", siteLab, "</b><br>%{x|%b %d, %Y}<br>%{y:.4g} ", pretty_unit(unit, A),
                                     ifelse(bdl, " (below DL)", ""), "<extra></extra>"))
     p2 <- nd_rug(p2, nd, rug_y(df$value), who = nd$site)
-    # on a phone the modebar is always shown and the two counts do not fit on
-    # one line: start the title below the modebar and give each count a line
+    # plotly drops the top-anchor shift from a multi-line title, so y = 0.98 put
+    # its first line above the figure: pin it to the top with padding instead.
+    # On a phone the modebar is always shown and the two counts do not fit on
+    # one line: start below the modebar and give each count a line.
     nw <- isTRUE(narrow())
     grey <- function(s) paste0("<span style='font-size:11.5px;color:#9aa4ad'>", htmltools::htmlEscape(s), "</span>")
     ttl <- list(text = paste0(analyte_display(A), " · two sites<br>",
                               if (nw) paste0(grey(n_lab(s1)), "<br>", grey(n_lab(s2)))
                               else grey(paste0(n_lab(s1), " · ", n_lab(s2)))),
-                font = list(size = 14), x = 0, xanchor = "left", y = if (nw) 1 else 0.98, yanchor = "top")
-    if (nw) ttl <- c(ttl, list(xref = "container", yref = "container", pad = list(l = 10, t = 44)))
+                font = list(size = 14), xref = "container", yref = "container",
+                x = 0, xanchor = "left", y = 1, yanchor = "top", pad = list(l = 10, t = if (nw) 44 else 20))
     # the rotated y title ran taller than a phone's plot area, into the title
     ytl <- if (nw) list(text = wrap_plotly_label(axis_title(A, unit), 30)$text, font = list(size = 13))
            else axis_title(A, unit)
