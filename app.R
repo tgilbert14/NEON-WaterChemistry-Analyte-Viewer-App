@@ -1297,7 +1297,7 @@ ui <- page_fillable(
               withSpinner(DTOutput("cor_table"), type = 8, color = "#0E7C9B", hide.ui = TRUE))),
         card_footer(class = "scope-note", HTML(
           "Top 18 shown above (open <b>Show all analytes</b> for the full table). <b style='color:#0E7C9B'>Teal</b> = reliable,
-           <b style='color:#9aa0a6'>grey</b> = under 8 paired samples or &gt; 25% below detection. Computed on
+           <b style='color:#9aa0a6'>grey</b> = under 8 paired samples or 25% or more below detection. Computed on
            co-sampled dates only; screening many analytes at once inflates chance findings, so treat them as hypothesis-generating,
            not confirmatory. Tick <b>Adjusted p</b> to add Benjamini-Hochberg false-discovery q and an effective-n p-value to the full table.")))
     ),
