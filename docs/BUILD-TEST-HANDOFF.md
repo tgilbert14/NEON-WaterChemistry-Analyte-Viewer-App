@@ -3,12 +3,14 @@
 ## 2026-12-04 MST - December polish round / [Claude]
 
 - Started from `main` @ `ff58473` (2026-10-28), which is what Connect serves:
-  the live `ddl-runtime-receipt` equals the receipt of `main`'s manifest and
-  post-deploy run 40790134504 is green. The hub probe's "live != HEAD" comes
-  from its receipt file list for `water-chem` in TG-Data-Apps
-  `.claude/neon/suite.json`, which lacks `www/pincards.js` and
-  `www/vendor/html-to-image-1.11.11.js`; the deploy is fine.
-- Branch `polish/2026-12-cleanup`, draft PR against `main`. Tested on macOS
+  the live `ddl-runtime-receipt` equals the receipt of `main`'s manifest,
+  post-deploy run 40790134504 is green, and the suite probe run from a
+  current roster reports "receipt matches HEAD, HEAD ff58473" (2026-12-05).
+  The 2026-12-04 "live != HEAD" came from a TG-Data-Apps checkout older than
+  TG-Data-Apps #144 (2026-10-27): its `.claude/neon/suite.json` lists six
+  receipt files for `water-chem`, without `www/pincards.js` and
+  `www/vendor/html-to-image-1.11.11.js`. The deploy is fine.
+- Branch `polish/2026-12-cleanup`, draft PR #31 against `main`. Tested on macOS
   with R 4.5.2: the local app on 127.0.0.1:7418 and a headless Chromium walk
   at 1440x900 and 375x812 (first load, welcome note, splash, flagship button,
   every tab at SYCA, About, dark mode, the Adjusted p toggle, all six Data

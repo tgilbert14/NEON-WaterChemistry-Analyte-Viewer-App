@@ -6,7 +6,7 @@
 > (this repo's `docs/neonize-playbook.md` is a pointer once PR #24 merges). App authority: `docs/BUILD-TEST-HANDOFF.md`,
 > `DEPLOY.md`, `docs/EXPERT-REVIEW.md`.
 
-As of: 2026-12-04 · Version: `main` @ `ff58473` (2026-10-28) · Stage: live; the December polish PR
+As of: 2026-12-04 · Version: `main` @ `ff58473` (2026-10-28) · Stage: live; the December polish PR #31
 (`polish/2026-12-cleanup`, draft) and the 2026-11-07 refresh candidate are both waiting
 
 ## Release and data state
@@ -15,25 +15,25 @@ As of: 2026-12-04 · Version: `main` @ `ff58473` (2026-10-28) · Stage: live; th
 |---|---|---|
 | Live app | https://019ebf59-b2ff-a20a-cb35-6d227ca6261a.share.connect.posit.cloud/ | TG-Data-Apps `monitoring/sites.tsv` |
 | Cover | https://tgilbert14.github.io/NEON-WaterChemistry-Analyte-Viewer-App/ | |
-| Deployed revision | `ff58473`: the live `ddl-runtime-receipt` equals the receipt of `main`'s manifest (checked 2026-12-04; post-deploy run 40790134504 green). The hub probe's "live != HEAD" came from its six-file receipt list, which lacks the two `www/` files | `scripts/post_deploy_smoke.sh` |
+| Deployed revision | `ff58473`: the live `ddl-runtime-receipt` equals the receipt of `main`'s manifest (checked 2026-12-04; post-deploy run 40790134504 green), and the suite probe reports "receipt matches HEAD" (2026-12-05). The 2026-12-04 "live != HEAD" came from a TG-Data-Apps checkout older than TG-Data-Apps #144 (2026-10-27), whose roster lists six receipt files for `water-chem` instead of eight | `scripts/post_deploy_smoke.sh` |
 | NEON product | `DP1.20093.001` · `RELEASE-2026` (DOI https://doi.org/10.48443/7b2c-ga32) for 2012-01-31 to 2024-12-18, plus `PROVISIONAL` from 2025-01-06 | the bundle's `built$neon_releases` |
 | Data through | main: 2026-10-07 (bundle built 2026-10-26, merged in PR #26 on 2026-10-28). Review candidate: 2026-10-21 | the landing view's "Data through" line |
 | Review branch | `automation/water-chemistry-data-refresh` @ `1c56a94` from scheduled run 42376648119 (2026-11-07): ahead 1, behind 0; bundle, search index, codebook and manifest; +768 provisional rows, none removed; issue #30. No PR was opened, so it has had no exact-head checks | `gh api repos/tgilbert14/NEON-WaterChemistry-Analyte-Viewer-App/compare/main...automation/water-chemistry-data-refresh` |
 | Last executed refresh | scheduled run 42376648119 (2026-11-07, week 1) published the candidate; the runs of 11-14, 11-21 and 11-28 skipped at the calendar gate. The next week-1 run is 2026-12-05 and replaces the candidate | TG-Data-Apps `node .claude/scripts/neon-suite-probe.mjs --app water-chem` |
 | 60-day schedule cutoff | 2026-12-27 from the main head commit (2026-10-28); any merge to `main` resets it | the probe |
 | Suite lint | 1 red, 0 yellow on `main` and on the polish branch, 2026-12-04: L16, `docs/neonize-playbook.md` is missing until PR #24 merges | TG-Data-Apps `node .claude/scripts/neon-suite-lint.mjs --app water-chem --worktree` |
-| Open PRs | the December polish PR (draft); #24 (playbook pointer, independent of it) | `gh pr list --repo tgilbert14/NEON-WaterChemistry-Analyte-Viewer-App` |
+| Open PRs | #31, the December polish PR (draft); #24 (playbook pointer, independent of it) | `gh pr list --repo tgilbert14/NEON-WaterChemistry-Analyte-Viewer-App` |
 | Open issues | #30 refresh ready for review; #29 NEON change log 116804 (Br, Cl, F at all sites, 2017-11-02 to 2023-10-17) not yet dispositioned | `gh issue list --repo tgilbert14/NEON-WaterChemistry-Analyte-Viewer-App` |
 
 ## Now (P1: blocks a ship, a refresh, a demo or a user)
 
-- [ ] Let the 2026-12-05 week-1 run rebuild the review branch, open its PR, wait for the exact-head checks and merge it. It and the polish PR merge in either order: a test merge of the polish branch with the current candidate `1c56a94` had no conflicts and all eight manifest checksums matched the merged files; let CI rerun on whichever merges second · owner Tim · evidence: issue #30, the polish PR
+- [ ] Let the 2026-12-05 week-1 run rebuild the review branch, open its PR, wait for the exact-head checks and merge it. It and the polish PR merge in either order: a test merge of the polish branch with the current candidate `1c56a94` had no conflicts and all eight manifest checksums matched the merged files; let CI rerun on whichever merges second · owner Tim · evidence: issue #30, PR #31
 - [ ] Disposition NEON change log 116804 in `config/neon-product-watch.json` (58% of the bundle's Br, Cl and F rows fall in its window) · owner brooke, then Tim · evidence: issue #29
 
 ## Next (P2: real, not urgent)
 
 - [ ] Set `CARTO_BASEMAP_KEY` as a Connect content variable and republish; the app serves the Esri grey fallback until then · owner Tim · evidence: `DEPLOY.md`
-- [ ] Add `www/pincards.js` and `www/vendor/html-to-image-1.11.11.js` to the receipt file list for `water-chem` in TG-Data-Apps `.claude/neon/suite.json`; until then the probe reports live != HEAD on a live app that matches · owner hub session or Tim · evidence: `scripts/runtime_manifest_files.R`
+- [ ] Update any TG-Data-Apps checkout older than #144 before probing the suite: its `.claude/neon/suite.json` lists six receipt files for `water-chem`, so it reports live != HEAD on a live app that matches (current `main` lists all eight) · owner Tim · evidence: `scripts/runtime_manifest_files.R`
 - [ ] Specific conductance has 15 values under 5% of their site median that pass the physical-range floor of 0.5 µS/cm (12 field, 3 lab; for example ARIK field 0.60 and 3.20 µS/cm against a site median of 504.5); a low-side site-relative bound is brooke's call · owner brooke · evidence: the December polish handoff entry
 - [ ] A ruleset on `main` (pull request required, 0 approvals, no force-push or deletion; required checks `ci / static` and `ci / r-tests`) · owner Tim · evidence: suite audit appendix, branch-protection finding
 - [ ] Confirm the 86804 TPC/TPN window on a tokened pull with `laboratoryName` (the 108 remaining rows are single replicates) · owner brooke · evidence: `config/neon-product-watch.json`
