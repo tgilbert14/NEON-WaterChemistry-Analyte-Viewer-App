@@ -163,12 +163,19 @@ Rscript --vanilla -e 'shiny::runApp(".", port = 7418, host = "127.0.0.1", launch
 ```
 
 The app reads only the committed bundle in `data/`; it makes no NEON calls and needs no token.
-To run the checks CI runs:
+Before you push, run the same checks CI runs:
 
 ```sh
-for t in tests/*.R; do Rscript --vanilla "$t" || echo "FAILED $t"; done
-# cold-boot the exact files Connect deploys and check the page over HTTP
-# (the script resets HOME, so point it at your R library)
+bash ci/local.sh
+```
+
+If you changed a file the app publishes, `node ci/manifest.mjs fix` updates its checksum in
+`manifest.json`. [`ci/README.md`](ci/README.md) explains each step.
+
+The refresh workflow also cold-boots the exact files Connect deploys and checks the page over
+HTTP. To run that locally (the script resets HOME, so point it at your R library):
+
+```sh
 R_LIBS_USER="$(Rscript -e 'cat(.libPaths()[1])')" WATER_CONNECT_SMOKE_PORT=7418 bash scripts/connect_runtime_smoke.sh
 ```
 
@@ -190,8 +197,9 @@ Rscript --vanilla scripts/write_manifest.R      # refresh manifest checksums; ke
 - **Deploy:** Posit Connect Cloud watches `main` and republishes on every push to it, using
   `manifest.json` (the eight runtime files in `scripts/runtime_manifest_files.R` and a reviewed
   103-package lock; `terra` stays at 1.8-50, and `neonUtilities` is not in it). A reviewed merge
-  to `main` is the deploy. `post-deploy.yml` then waits until the live app serves the merged
-  revision (its `ddl-runtime-receipt`), checks the page and runs the browser smoke.
+  to `main` is the deploy. The `live` workflow then waits until the live app serves the merged
+  revision (its `ddl-runtime-receipt`), checks the page and runs the browser smoke. Every pull
+  request has to pass one workflow, `check` ([`ci/README.md`](ci/README.md)).
 - **Refresh:** `refresh-data.yml` fires every Saturday at 13:17 UTC (06:17 in Arizona) and pulls
   only in the first week of the month. It first checks the `NEON_TOKEN` secret against a NEON
   data endpoint. A read-only producer job pulls the product and builds a candidate, refusing one
@@ -226,7 +234,8 @@ tests/                    fixture and contract tests (CI runs every file)
 docs/                     landing cover (GitHub Pages), handoff log, project status, reviews
 assets/                   README screenshots
 legacy/                   the original 2021 shinydashboard app and its data files
-.github/workflows/        CI, the monthly refresh and the post-deploy check
+.github/workflows/        check, live and the monthly refresh
+ci/                       what the check and live workflows run (see ci/README.md)
 DEPLOY.md                 deploy and refresh runbook
 ```
 

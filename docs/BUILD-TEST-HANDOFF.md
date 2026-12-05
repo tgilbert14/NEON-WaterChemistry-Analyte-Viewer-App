@@ -1,5 +1,21 @@
 # Build, test, and handoff record
 
+## 2026-12-04 MST - CI moved to the suite `check` and `live` workflows
+
+- Branch `ci/check-live` from `main` @ `181e811`. `ci.yml` (jobs `static` and
+  `r-tests`) and `post-deploy.yml` are replaced by the suite's shared
+  `check.yml` (job `check`) and `live.yml` (job `live`); `ci/README.md`
+  explains each step. `refresh-data.yml` is unchanged and still runs on pull
+  requests.
+- `ci/test.sh` keeps the cover check, the Playwright pin check and every
+  test in `tests/`. `ci/live.sh` runs the old post-deploy steps: the runtime
+  receipt smoke against the Connect app and the cover, then the browser
+  smoke. `ci/packages.txt` is the refresh producer's install list, because
+  `check` also starts the app and runs `scripts/write_manifest.R`.
+- No published file, data file or `manifest.json` changed. Local proof on
+  macOS, R 4.5.2: `BOOT_PORT=7477 bash ci/local.sh` passed, and
+  `bash ci/manifest.sh` reported 8 files and 103 packages matching.
+
 ## 2026-12-04 MST - December polish round / [Claude]
 
 - Started from `main` @ `ff58473` (2026-10-28), which is what Connect serves:

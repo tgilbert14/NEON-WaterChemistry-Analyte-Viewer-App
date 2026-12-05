@@ -36,7 +36,7 @@ As of: 2026-12-04 · Version: `main` @ `ff58473` (2026-10-28) · Stage: live; th
 - [ ] Set `CARTO_BASEMAP_KEY` as a Connect content variable and republish; the app serves the Esri grey fallback until then · owner Tim · evidence: `DEPLOY.md`
 - [ ] Update any TG-Data-Apps checkout older than #144 before probing the suite: its `.claude/neon/suite.json` lists six receipt files for `water-chem`, so it reports live != HEAD on a live app that matches (current `main` lists all eight) · owner Tim · evidence: `scripts/runtime_manifest_files.R`
 - [ ] Specific conductance has 15 values under 5% of their site median that pass the physical-range floor of 0.5 µS/cm (12 field, 3 lab; for example ARIK field 0.60 and 3.20 µS/cm against a site median of 504.5); a low-side site-relative bound is brooke's call · owner brooke · evidence: the December polish handoff entry
-- [ ] A ruleset on `main` (pull request required, 0 approvals, no force-push or deletion; required checks `ci / static` and `ci / r-tests`) · owner Tim · evidence: suite audit appendix, branch-protection finding
+- [ ] A ruleset on `main` (pull request required, 0 approvals, no force-push or deletion; required check `check / check`) · owner Tim · evidence: suite audit appendix, branch-protection finding
 - [ ] Confirm the 86804 TPC/TPN window on a tokened pull with `laboratoryName` (the 108 remaining rows are single replicates) · owner brooke · evidence: `config/neon-product-watch.json`
 
 ## Later (P3: polish)

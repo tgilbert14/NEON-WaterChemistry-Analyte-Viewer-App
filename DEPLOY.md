@@ -32,12 +32,20 @@ data rebuilds keep the reviewed 103-package graph in
 `config/connect-manifest-packages-v1.json`; a dependency change needs a separately reviewed
 lock update.
 
-Pull requests restore that exact graph on Ubuntu 22.04 with R 4.5.2, cold-boot the runtime files,
-require the readiness marker, page title and `lang="en"` over HTTP, and drive the local app
-in Chromium (`scripts/connect_runtime_smoke.sh --browser`, which runs
-`scripts/browser_smoke.mjs`). After a push to `main`, `post-deploy.yml` waits for Connect
-Cloud, rejects Posit host error pages, runs the same browser smoke against the live URL, and
-opens or updates a production-health issue on failure.
+Every pull request has to pass one workflow, `check` (`.github/workflows/check.yml`;
+[`ci/README.md`](ci/README.md) explains each step). It runs the tests in `tests/`, starts the app
+and loads its first page, and checks `manifest.json` in two parts: the file checksums against the
+files, and the package records by name, version and source. After changing a published file, run
+`node ci/manifest.mjs fix` (no R needed) or `Rscript --vanilla scripts/write_manifest.R`, and
+commit `manifest.json` with the change. `bash ci/local.sh` runs the same steps before you push.
+
+The refresh workflow also runs on pull requests: it restores the exact locked graph on Ubuntu
+22.04 with R 4.5.2, cold-boots the runtime files, requires the readiness marker, page title and
+`lang="en"` over HTTP, and drives the local app in Chromium
+(`scripts/connect_runtime_smoke.sh --browser`, which runs `scripts/browser_smoke.mjs`). After a
+push to `main`, the `live` workflow (`ci/live.sh`) waits for Connect Cloud to serve that
+commit's runtime receipt, rejects Posit host error pages, runs the same browser smoke against the
+live URL, and opens or updates a production-health issue on failure.
 
 The app sleeps between visits on the free tier; the first request after a quiet spell takes a
 few seconds, and the cover says so under its button.
@@ -69,7 +77,7 @@ The smoke scripts also read optional tuning variables (`SMOKE_*`, `WATER_CONNECT
 candidate changes the data, the workflow opens or comments on the issue "Water Chemistry
 refresh ready for review" with the branch, head commit, date range and observation delta. A
 weekly reminder comments when the branch has waited more than 14 days. Merging the PR is the
-deploy; the next post-deploy run closes the issue. A weekly NEON watch compares the product's
+deploy; the next `live` run closes the issue. A weekly NEON watch compares the product's
 change log and releases with `config/neon-product-watch.json` and opens one issue listing
 anything not yet reviewed.
 
