@@ -6,3 +6,7 @@ This repository is worked by Claude Code and Codex. Before any work, read
 authority files: `docs/BUILD-TEST-HANDOFF.md`, `DEPLOY.md`, and `docs/EXPERT-REVIEW.md`.
 
 Settled suite rules live in the canonical playbook, not in this file.
+
+Before you push, run `bash ci/local.sh`. It runs the same steps as the `check` workflow, the one
+check a pull request has to pass; `ci/README.md` explains each step and how to fix `manifest.json`
+after changing a published file (`node ci/manifest.mjs fix`).
