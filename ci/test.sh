@@ -94,13 +94,14 @@ fi
 
 # Start exactly the files manifest.json lists, the way Connect does, and drive
 # the app in Chromium: a deep link, three tabs, a site change through the map.
-# It runs on this library, not on manifest.json's exact package versions: the
-# scheduled refresh restores those in its connect_cold_start job.
+# In CI the installed package versions must also equal manifest.json's.
 if [[ "$(jq -r '.version // empty' node_modules/playwright/package.json 2>/dev/null)" != "1.55.1" ]]; then
   npm ci --ignore-scripts --no-audit --no-fund
 fi
+exact_arg=""
 if [[ "${GITHUB_ACTIONS:-}" == "true" ]]; then
   ./node_modules/.bin/playwright install --with-deps chromium
+  exact_arg="--require-exact-packages"
 else
   ./node_modules/.bin/playwright install chromium
   # The smoke gives the app its own HOME, which hides a library found through
@@ -109,7 +110,7 @@ else
   export R_LIBS
 fi
 if WATER_CONNECT_SMOKE_PORT="${WATER_CONNECT_SMOKE_PORT:-${BOOT_PORT:-3939}}" \
-   bash scripts/connect_runtime_smoke.sh --browser; then
+   bash scripts/connect_runtime_smoke.sh ${exact_arg:+"$exact_arg"} --browser; then
   echo "PASS the Connect runtime cold start and browser smoke"
 else
   echo "::error::the Connect runtime cold start or its browser smoke failed"
