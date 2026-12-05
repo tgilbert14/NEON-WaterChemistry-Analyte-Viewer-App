@@ -763,8 +763,8 @@ INFO <- list(
   relationship = list("How the regression works", HTML(
     "An ordinary least-squares line fit to date-paired samples. <b>R²</b> is the share of variance in the
      secondary analyte explained by the main one; the <b>p-value</b> tests whether the slope differs from
-     zero; the shaded band is the 95% confidence interval. These are repeated measures through time, so
-     observations are not independent, so temporal autocorrelation makes the p-value optimistic (a lag-1
+     zero; the shaded band is the 95% confidence interval. These are repeated measures through time, not
+     independent observations, so temporal autocorrelation makes the p-value optimistic (a lag-1
      autocorrelation flag is shown). Correlation is not causation: both analytes may track a third driver
      such as discharge or season.")),
   correlations = list("How the correlation screen works", HTML(
@@ -2658,8 +2658,8 @@ server <- function(input, output, session) {
   }
 
   # the choice card bound to each marker: site facts + the two buttons. They fire
-  # the SAME inputs the server already handles (mapExplore loads + jumps to
-  # Compare; mapInfo opens the About modal), so no new server wiring is needed.
+  # the SAME inputs the server already handles (mapExplore loads the site and
+  # opens Overview; mapInfo opens the About modal), so no new server wiring is needed.
   # The Explore button closes its own popup first: the splash hides right after,
   # and an open popup's autoPan on a hidden map can loop.
   map_popup_html <- function(code, ana, med, nobs, unit, n_below = 0L, mostly_bdl = FALSE) {
