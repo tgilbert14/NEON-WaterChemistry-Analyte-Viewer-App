@@ -2,8 +2,9 @@
 
 ## 2026-12-04 MST - `refresh-data.yml` no longer runs on pull requests
 
-- Branch `ci/refresh-no-pr` from `main` @ `aa76555`. `check.yml` and
-  `ci/README.md` synced from the suite template. `refresh-data.yml` lost its
+- Branch `ci/refresh-no-pr`, rebased on `main` @ `7a2a2b9`, which already
+  carries the template sync of `check.yml` and `ci/README.md` (#33).
+  `refresh-data.yml` lost its
   `pull_request` trigger, the two steps that compared committed
   `data/search_index.rds`, `data/codebook.csv` and `manifest.json` with a
   rebuild byte for byte, and every expression's pull-request branch. The
