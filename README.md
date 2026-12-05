@@ -14,7 +14,7 @@ bundle of NEON data that ships with it, and every statistic shows its sample siz
 
 **Live:** the [Posit Connect Cloud app](https://019ebf59-b2ff-a20a-cb35-6d227ca6261a.share.connect.posit.cloud/)
 and the [landing cover](https://tgilbert14.github.io/NEON-WaterChemistry-Analyte-Viewer-App/).
-The free tier sleeps between visits, so the first load after a quiet spell takes a few seconds.
+The app sleeps between visits on the free tier; the first load after a quiet spell takes a few seconds.
 
 ![The first screen: a national map of NEON's 34 aquatic sites coloured by specific conductance, with a "Try the flagship example" button above it](assets/hero-first-screen.jpg)
 

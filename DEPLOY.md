@@ -39,8 +39,8 @@ in Chromium (`scripts/connect_runtime_smoke.sh --browser`, which runs
 Cloud, rejects Posit host error pages, runs the same browser smoke against the live URL, and
 opens or updates a production-health issue on failure.
 
-The free tier sleeps between visits, so the first request after a quiet spell takes a few
-seconds; the cover says so under its button.
+The app sleeps between visits on the free tier; the first request after a quiet spell takes a
+few seconds, and the cover says so under its button.
 
 ### Response headers
 
