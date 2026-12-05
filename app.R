@@ -2308,7 +2308,8 @@ server <- function(input, output, session) {
     lapply(preds, function(p) {
       v <- suppressWarnings(as.numeric(w[[p]])); v <- v[is.finite(v)]
       if (!length(v)) return(NULL)
-      sliderInput(paste0("pred_", p), analyte_display(p),
+      # no tick grid: its last two labels collided ("36.238.56"); the ends and the value still show
+      sliderInput(paste0("pred_", p), analyte_display(p), ticks = FALSE,
                   min = round(min(v), 3), max = round(max(v), 3), value = round(stats::median(v), 3))
     })
   })
@@ -2404,7 +2405,12 @@ server <- function(input, output, session) {
     keep <- c("collectDate", intersect(c(main_a(), sec_a()), names(w)),
               setdiff(names(w), c("site", "collectDate", main_a(), sec_a())))
     show <- w[, intersect(keep, names(w)), drop = FALSE] |> arrange(collectDate)
-    datatable(show, rownames = FALSE, options = list(pageLength = 12, scrollX = TRUE, dom = "tip"))
+    # replicate means printed 15 digits (4.63966666666667): show at most six
+    # significant digits; sorting and the downloads keep the full value
+    num_cols <- unname(which(vapply(show, is.numeric, logical(1)))) - 1L
+    datatable(show, rownames = FALSE, options = list(pageLength = 12, scrollX = TRUE, dom = "tip",
+      columnDefs = list(list(targets = num_cols, render = JS(
+        "function(d, type){ return (type === 'display' && d !== null && d !== '' && isFinite(d)) ? String(+(+d).toPrecision(6)) : d; }")))))
   })
 
   fn_base <- reactive({ sp <- dates_d(); paste0(input$site, "-SWC-", format(sp[1], "%Y"), "-", format(sp[2], "%Y")) })
@@ -3074,7 +3080,9 @@ server <- function(input, output, session) {
                         esc_site, htmltools::htmlEscape(r$site)),
       Name    = r$siteName %|na|% r$site,
       State   = r$state %|na|% "n/a",
-      Median  = ifelse(mostly_bdl, "mostly below DL", format(signif(r$median, 4), trim = TRUE)),
+      # each value on its own: format() gave the whole column one style ("795.0", or 7.950e+02)
+      Median  = ifelse(mostly_bdl, "mostly below DL",
+                       trimws(formatC(signif(r$median, 4), format = "fg", digits = 4))),
       Mean    = signif(r$mean, 4),
       n       = r$n,
       `below-DL` = ifelse(is.finite(pb), paste0(round(100 * pb), "%"), "n/a"),
