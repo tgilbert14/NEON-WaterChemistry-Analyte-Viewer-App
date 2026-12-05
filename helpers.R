@@ -648,21 +648,45 @@ plotly_theme <- function(p, mode = "light", big = FALSE, title_width = 70) {
 # segments first, words only inside a segment that is still too long. Returns
 # the text (with <br>) and its line count. A label that already has breaks or
 # carries tag attributes (a styled <span>) is returned unchanged.
+#
+# Every string here is handled as UTF-8 so the result is the same in any
+# locale. Under LANG=C (the cold-boot smoke) a " · " typed in this file is
+# unmarked while a title built in app.R is marked UTF-8, and strsplit() stops
+# on the mix ("'split' string 1 is invalid UTF-8"); strwrap() would also turn
+# a µ into "<c2><b5>". So the separator is built from its code point, the label
+# is declared UTF-8 (our sources and data are UTF-8), and words are wrapped here.
 wrap_plotly_label <- function(s, width) {
   keep <- list(text = s, lines = 1L)
   if (!is.character(s) || length(s) != 1L || is.na(s) || !is.finite(width)) return(keep)
   if (grepl("<[A-Za-z]+[[:space:]]", s) || grepl("<br|\n", s)) return(keep)
   bold <- grepl("^[[:space:]]*<b>", s) && grepl("</b>[[:space:]]*$", s)
   core <- trimws(gsub("^[[:space:]]*<b>|</b>[[:space:]]*$", "", s))
+  if (Encoding(core) == "unknown") Encoding(core) <- "UTF-8"
   if (nchar(core) <= width) return(keep)
+  sep <- paste0(" ", intToUtf8(0xB7), " ")
   out <- character(0)
-  for (sg in strsplit(core, " · ", fixed = TRUE)[[1]]) {
+  for (sg in strsplit(core, sep, fixed = TRUE)[[1]]) {
     k <- length(out)
-    if (k && nchar(out[k]) + 3L + nchar(sg) <= width) out[k] <- paste(out[k], sg, sep = " · ")
-    else out <- c(out, strwrap(sg, width + 1L))   # strwrap keeps lines shorter than its width
+    if (k && nchar(out[k]) + 3L + nchar(sg) <= width) out[k] <- paste(out[k], sg, sep = sep)
+    else out <- c(out, wrap_words(sg, width))
   }
   txt <- paste(out, collapse = "<br>")
   list(text = if (bold) paste0("<b>", txt, "</b>") else txt, lines = length(out))
+}
+
+# Lines of at most `width` characters, broken at spaces (a longer word keeps a
+# line of its own). Used instead of strwrap() for the locale reason above.
+wrap_words <- function(s, width) {
+  words <- strsplit(s, " ", fixed = TRUE)[[1]]
+  words <- words[nzchar(words)]
+  if (!length(words)) return(s)
+  lines <- words[1]
+  for (w in words[-1]) {
+    k <- length(lines)
+    if (nchar(lines[k]) + 1L + nchar(w) <= width) lines[k] <- paste(lines[k], w)
+    else lines <- c(lines, w)
+  }
+  lines
 }
 
 # ggplotly copies the ggplot title and axis titles into a built layout at their
