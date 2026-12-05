@@ -11,7 +11,7 @@ Anything here beyond this pointer and the app facts below is a stale fork: repor
 
 - Repo `NEON-WaterChemistry-Analyte-Viewer-App` · watched branch `main` · product `DP1.20093.001`
 - Rung specialist: `brooke`
-- Refresh: `refresh-data.yml` (first-week cadence) publishes validated bytes only to the fixed review branch `automation/water-chemistry-data-refresh`, never `main`; a person's merge to `main` is the deploy.
+- Refresh: `refresh-data.yml` (first-week cadence) publishes validated bytes only to the fixed review branch `automation/water-chemistry-data-refresh`, never `main`; a person's merge to `main` is the deploy. It runs on its schedule and by hand only; pull requests run `check`.
 - Local authority files: `docs/BUILD-TEST-HANDOFF.md` (commands, evidence, current release path, session log), `docs/EXPERT-REVIEW.md` (product-expert review; its 2026-08-03 addendum supersedes the June text), `docs/DRIVER-KNOWLEDGE-PACKAGE.md` (Driver disposition), `DEPLOY.md` (Connect and Pages deploy notes from the shinyapps.io migration).
 
 ## App-specific rules

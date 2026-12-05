@@ -10,3 +10,8 @@ Settled suite rules live in the canonical playbook, not in this file.
 Before you push, run `bash ci/local.sh`. It runs the same steps as the `check` workflow, the one
 check a pull request has to pass; `ci/README.md` explains each step and how to fix `manifest.json`
 after changing a published file (`node ci/manifest.mjs fix`).
+
+`ci/test.sh` drives the app in Chromium, so `ci/local.sh` needs Node and network access the
+first time: it runs `npm ci` when `node_modules` lacks Playwright 1.55.1 and installs Playwright's
+Chromium. Set `BOOT_PORT` to give the app a free port. On macOS it skips the refresh verifier
+(its exact search-index comparison needs Linux); `check` runs it.

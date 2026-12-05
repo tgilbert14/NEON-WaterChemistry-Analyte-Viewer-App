@@ -1,5 +1,28 @@
 # Build, test, and handoff record
 
+## 2026-12-04 MST - `refresh-data.yml` no longer runs on pull requests
+
+- Branch `ci/refresh-no-pr`, rebased on `main` @ `7a2a2b9`, which already
+  carries the template sync of `check.yml` and `ci/README.md` (#33).
+  `refresh-data.yml` lost its
+  `pull_request` trigger, the two steps that compared committed
+  `data/search_index.rds`, `data/codebook.csv` and `manifest.json` with a
+  rebuild byte for byte, and every expression's pull-request branch. The
+  scheduled and dispatched paths are unchanged.
+- What the pull-request run checked that `check` did not now runs in
+  `ci/test.sh`: a rebuild of the search index and codebook compared by
+  content (`all.equal` on the index, text on the codebook);
+  `scripts/verify_refresh_candidate.R` against the previous commit's bundle,
+  plus its refusal of a misspelt flag and an extra argument (the verifier
+  runs on Linux only: on macOS arm64 a mean in the committed index differs in
+  its last bits, so its exact comparison fails); and
+  `scripts/connect_runtime_smoke.sh --browser` on `check`'s library.
+- `--require-exact-packages` stays on the scheduled path only. `check`'s
+  library (cache `water-refresh-geo-closure-bslib-0.10.0-v3`) differs from
+  the reviewed lock in 34 packages (shiny 1.14.0 against 1.13.0, rlang 1.3.0
+  against 1.1.7, sf 1.1-1 against 1.0-24 and 31 more; check run 47476471362).
+- Local proof on macOS, R 4.5.2: `BOOT_PORT=7471 bash ci/local.sh` passed.
+
 ## 2026-12-04 MST - CI moved to the suite `check` and `live` workflows
 
 - Branch `ci/check-live` from `main` @ `181e811`. `ci.yml` (jobs `static` and
