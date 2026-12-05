@@ -117,11 +117,6 @@ canonical_units <- function(swc_long) {
   }
   WATER_ESTABLISHED_UNIT_TARGETS[present]
 }
-# Resolve the canonical unit for one code against a precomputed map, falling back
-# to the raw string when the analyte isn't mapped (defensive).
-canon_unit_of <- function(code, map, fallback = NA_character_) {
-  u <- unname(map[code]); ifelse(is.na(u), fallback, u)
-}
 
 # Reconcile the legacy or current bundle once at load. The same function is used
 # by app.R and build_search_index.R, so the UI, exports, metadata, wide matrix,
@@ -376,10 +371,6 @@ analyte_display <- function(code) {
   d <- ANALYTE_TBL$display[match(code, ANALYTE_TBL$code)]
   ifelse(is.na(d), code, d)
 }
-analyte_indicator <- function(code) {
-  d <- ANALYTE_TBL$indicator[match(code, ANALYTE_TBL$code)]
-  ifelse(is.na(d), "", d)
-}
 # Vectorized: works for scalars AND whole columns (used inside plotly/ggplot formulas)
 pretty_unit <- function(neon_unit, code = NULL) {
   nu <- as.character(neon_unit); nu[is.na(nu)] <- ""
@@ -429,7 +420,7 @@ PRESETS <- list(
   "Redox metals (iron vs manganese)"        = c("Fe", "Mn")
 )
 PRESET_REASON <- c(
-  "Ionic strength vs buffering (flagship)" = "Specific conductance integrates all dissolved ions; in carbonate terrain it tracks ANC tightly, the README's Sycamore Creek example.",
+  "Ionic strength vs buffering (flagship)" = "Specific conductance integrates all dissolved ions; in carbonate terrain it tracks ANC tightly, as at Sycamore Creek.",
   "Ionic strength vs calcium"               = "Conductance should rise with the dominant cation; calcium is a primary driver of ionic strength in most streams.",
   "Inorganic vs total dissolved N"             = "Nitrate+nitrite is the oxidized fraction within total dissolved N; the relationship shows how much of the N pool is inorganic.",
   "Total vs bioavailable phosphorus"           = "Orthophosphate (SRP) is the bioavailable fraction of total P; the ratio diagnoses dissolved-reactive vs particle-bound P.",
@@ -630,8 +621,10 @@ theme_neon <- function(base = 13) {
       legend.position = "bottom")
 }
 
-# `big = TRUE` (narrow / phone viewport) bumps font so chart text is legible on a phone
-plotly_theme <- function(p, mode = "light", big = FALSE) {
+# `big = TRUE` (narrow / phone viewport) bumps font so chart text is legible on a phone.
+# `title_width`: characters a ggplot title may run on desktop before it wraps
+# (a half-width card fits fewer than the default)
+plotly_theme <- function(p, mode = "light", big = FALSE, title_width = 70) {
   dark <- identical(mode, "dark")
   bg <- if (dark) COL$bg_d else COL$bg_l
   fg <- if (dark) COL$fg_d else COL$fg_l
@@ -642,12 +635,115 @@ plotly_theme <- function(p, mode = "light", big = FALSE) {
          bgcolor = "rgba(4,17,30,.96)", bordercolor = "#34c6d8")
   else
     list(font = list(size = if (big) 15 else 12))
-  plotly::layout(p,
+  p <- plotly::layout(p,
     paper_bgcolor = bg, plot_bgcolor = bg,
     font = list(family = "Inter", color = fg, size = if (big) 15 else 12),
     hoverlabel = hl,
     xaxis = list(gridcolor = grid, zerolinecolor = grid),
     yaxis = list(gridcolor = grid, zerolinecolor = grid))
+  fit_gg_labels(p, big, title_width)
+}
+
+# Break a plotly label into lines of at most `width` characters: whole " · "
+# segments first, words only inside a segment that is still too long. Returns
+# the text (with <br>) and its line count. A label that already has breaks or
+# carries tag attributes (a styled <span>) is returned unchanged.
+#
+# Every string here is handled as UTF-8 so the result is the same in any
+# locale. Under LANG=C (the cold-boot smoke) a " · " typed in this file is
+# unmarked while a title built in app.R is marked UTF-8, and strsplit() stops
+# on the mix ("'split' string 1 is invalid UTF-8"); strwrap() would also turn
+# a µ into "<c2><b5>". So the separator is built from its code point, the label
+# is declared UTF-8 (our sources and data are UTF-8), and words are wrapped here.
+wrap_plotly_label <- function(s, width) {
+  keep <- list(text = s, lines = 1L)
+  if (!is.character(s) || length(s) != 1L || is.na(s) || !is.finite(width)) return(keep)
+  if (grepl("<[A-Za-z]+[[:space:]]", s) || grepl("<br|\n", s)) return(keep)
+  bold <- grepl("^[[:space:]]*<b>", s) && grepl("</b>[[:space:]]*$", s)
+  core <- trimws(gsub("^[[:space:]]*<b>|</b>[[:space:]]*$", "", s))
+  if (Encoding(core) == "unknown") Encoding(core) <- "UTF-8"
+  if (nchar(core) <= width) return(keep)
+  sep <- paste0(" ", intToUtf8(0xB7), " ")
+  out <- character(0)
+  for (sg in strsplit(core, sep, fixed = TRUE)[[1]]) {
+    k <- length(out)
+    if (k && nchar(out[k]) + 3L + nchar(sg) <= width) out[k] <- paste(out[k], sg, sep = sep)
+    else out <- c(out, wrap_words(sg, width))
+  }
+  txt <- paste(out, collapse = "<br>")
+  list(text = if (bold) paste0("<b>", txt, "</b>") else txt, lines = length(out))
+}
+
+# Lines of at most `width` characters, broken at spaces (a longer word keeps a
+# line of its own). Used instead of strwrap() for the locale reason above.
+wrap_words <- function(s, width) {
+  words <- strsplit(s, " ", fixed = TRUE)[[1]]
+  words <- words[nzchar(words)]
+  if (!length(words)) return(s)
+  lines <- words[1]
+  for (w in words[-1]) {
+    k <- length(lines)
+    if (nchar(lines[k]) + 1L + nchar(w) <= width) lines[k] <- paste(lines[k], w)
+    else lines <- c(lines, w)
+  }
+  lines
+}
+
+# ggplotly copies the ggplot title and axis titles into a built layout at their
+# print size, and plotly never wraps text: a long title ran off its card (the
+# climatology "n = ..." was cut even on desktop) and long titles, axis titles
+# and analyte labels ran off a phone. Size the title for a card, wrap what is
+# too long (more of it on a phone, where the title also moves to the figure's
+# left edge so it gets the full width), and give each added line room in the
+# margin. On desktop the title stays over the plot area, clear of a long
+# rotated y-axis title. plot_ly charts keep their titles in layout attributes,
+# not here, and are left alone.
+fit_gg_labels <- function(p, big = FALSE, title_width = 70) {
+  L <- p$x$layout
+  if (is.null(L) || is.null(L$margin)) return(p)
+  m <- L$margin
+  ttl <- L$title$text
+  if (is.character(ttl) && length(ttl) == 1L && nzchar(trimws(ttl))) {
+    size <- min(L$title$font$size %||% 17, if (big) 15 else 17)
+    w <- wrap_plotly_label(ttl, if (big) 34 else title_width)
+    p$x$layout$title$text <- w$text
+    p$x$layout$title$font$size <- size
+    if (big) {
+      # touch screens show the modebar all the time: start the title below it
+      p$x$layout$title$xref <- "container"
+      p$x$layout$title$x <- 0
+      p$x$layout$title$xanchor <- "left"
+      p$x$layout$title$yref <- "container"
+      p$x$layout$title$y <- 1
+      p$x$layout$title$yanchor <- "top"
+      p$x$layout$title$pad <- list(l = 10, t = 44)
+      m$t <- 44 + w$lines * 1.3 * size + 8
+    } else {
+      m$t <- (m$t %||% 40) + (w$lines - 1L) * 1.25 * size
+    }
+  }
+  if (big) for (ax in c("xaxis", "yaxis")) {
+    at <- L[[ax]]$title$text
+    if (is.character(at) && length(at) == 1L && nzchar(trimws(at))) {
+      size <- min(L[[ax]]$title$font$size %||% 13, 13)
+      w <- wrap_plotly_label(at, if (ax == "xaxis") 26 else 30)
+      p$x$layout[[ax]]$title$text <- w$text
+      p$x$layout[[ax]]$title$font$size <- size
+      side <- if (ax == "xaxis") "b" else "l"
+      m[[side]] <- (m[[side]] %||% 40) + (w$lines - 1L) * 1.25 * size
+    }
+    tk <- L[[ax]]$ticktext
+    if (is.character(tk) && any(nchar(tk) > 20L)) {
+      # long category labels (the correlation screen's analyte names)
+      p$x$layout[[ax]]$ticktext <- vapply(tk, function(s) wrap_plotly_label(s, 20)$text, "",
+                                          USE.NAMES = FALSE)
+      p$x$layout[[ax]]$tickfont$size <- min(L[[ax]]$tickfont$size %||% 11, 11)
+    } else if (is.character(tk) && length(tk) > 6L && all(tk %in% month.abb)) {
+      p$x$layout[[ax]]$ticktext <- substr(tk, 1L, 1L)   # J F M ... D: twelve fit on a phone
+    }
+  }
+  p$x$layout$margin <- m
+  p
 }
 
 plotly_clean <- function(p, filename = "neon_analyte_chart") {
@@ -702,18 +798,6 @@ METHOD_CHANGE_DATE <- as.Date("2019-07-01")
 spans_method_change <- function(code, d1, d2) {
   isTRUE(code %in% METHOD_CHANGE_2019) && isTRUE(d1 < METHOD_CHANGE_DATE) &&
     isTRUE(d2 >= METHOD_CHANGE_DATE)
-}
-
-# Dashed vertical marker + small label at the 2019-07-01 method change (plotly).
-add_method_change_marker <- function(p, color = "#8a949c") {
-  plotly::layout(p,
-    shapes = list(list(type = "line", xref = "x", yref = "paper",
-                       x0 = METHOD_CHANGE_DATE, x1 = METHOD_CHANGE_DATE, y0 = 0, y1 = 1,
-                       line = list(color = color, width = 1.2, dash = "dash"))),
-    annotations = list(list(x = METHOD_CHANGE_DATE, y = 1, xref = "x", yref = "paper",
-                            text = "lab method change", showarrow = FALSE,
-                            xanchor = "left", yanchor = "top", xshift = 3,
-                            font = list(size = 10, color = color))))
 }
 # Does a series mix detection-limit eras? TRUE when one calendar year is >= 50%
 # below detection while another is <= 10% (a DL regime change, e.g. Br), or the

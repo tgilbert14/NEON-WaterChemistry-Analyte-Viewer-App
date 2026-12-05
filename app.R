@@ -59,7 +59,7 @@ add_suite_basemap <- function(map, basemap = "light_all", noWrap = FALSE) {
       urlTemplate = sprintf(
         "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_%s_Gray_Base/MapServer/tile/{z}/{y}/{x}",
         if (identical(variant, "dark_all")) "Dark" else "Light"),
-      attribution = 'Tiles &copy; Esri &mdash; Esri, HERE, Garmin, &copy; OpenStreetMap contributors',
+      attribution = 'Tiles &copy; Esri &middot; Esri, HERE, Garmin, &copy; OpenStreetMap contributors',
       options = leaflet::tileOptions(maxNativeZoom = 16, maxZoom = 19, noWrap = noWrap))
   }
 }
@@ -230,7 +230,7 @@ aqua_theme <- bs_theme(
   version = 5,
   # Light "desert-day" base (the app DEFAULTS to light); the brand teal #0E7C9B is
   # kept as primary for chart/cover cohesion. The dark-mode system + the dark
-  # command-band / value-box info-boxes are carried in the bs_add_rules() CSS below.
+  # value-box info-boxes are carried in the bs_add_rules() CSS below.
   bg = "#FBFDFE", fg = "#16243a",
   primary = "#0E7C9B", secondary = "#4A6575",   # darkened for >=4.5:1 contrast on white (.scope-note token)
   success = "#3f9a52", info = "#2f8fc4", warning = "#d6a31c", danger = "#e0685a",
@@ -359,7 +359,9 @@ aqua_theme <- bs_theme(
     .top-bar-brand .tb-title { font-weight:800; font-size:15px; color:var(--pine2);
                                letter-spacing:.2px; white-space:nowrap; }
     .top-bar-actions { display:flex; align-items:center; gap:12px; }
-    .top-bar-actions .tb-help { min-height:44px; display:inline-flex; align-items:center; font-weight:700; }
+    .top-bar-actions .tb-help { min-height:44px; min-width:44px; display:inline-flex; align-items:center;
+                                justify-content:center; font-weight:700; }
+    .top-bar-actions .tb-help .tb-label { margin-left:.3rem; }
     .tb-theme { display:flex; align-items:center; gap:6px; }
     .tb-theme-lab { color:var(--muted); font-size:15px; display:inline-flex; align-items:center; }
     .tb-theme .form-check, .tb-theme bslib-input-dark-mode { min-height:44px; display:inline-flex; align-items:center; }
@@ -369,7 +371,8 @@ aqua_theme <- bs_theme(
     @media (max-width:560px) {
       .top-bar { padding:7px 2px; }
       .top-bar-brand .tb-title { font-size:13.5px; white-space:normal; }
-      .top-bar-actions .tb-help .bi + * { display:none; } /* icon-only help on tiny screens */
+      .top-bar-actions .tb-help .tb-label { display:none; } /* icon-only help on tiny screens */
+      .top-bar-actions .tb-suite { white-space:nowrap; }
     }
 
     /* ---- context band (sticky 'what am I looking at + how do I switch') ---- */
@@ -395,9 +398,19 @@ aqua_theme <- bs_theme(
     [data-bs-theme='dark'] .cb-change:hover, [data-bs-theme='dark'] .cb-report:hover {
                             background:rgba(52,198,216,.16); color:#bdf2f7; }
     @media (max-width:560px) {
+      /* sticky, the wrapped band covered a third of a phone screen: let it scroll away */
+      .context-band { position:static; }
+      /* the analyte names wrap to two lines on a phone: give the 18 rows room */
+      #cor_lolli { height:720px !important; }
       .context-band .cb-armed { flex-basis:100%; order:3; }
       .context-band .cb-actions { margin-left:0; flex:1 1 100%; flex-wrap:wrap; row-gap:.3rem; }
+      .context-band .cb-report { border-left:none; }   /* a wrapped Report kept a stray divider */
       .card-header .btn-group { flex-wrap:wrap; }
+      /* page, tab card and chart card padding left a chart 259 of 375 px:
+         tighten all three on a phone */
+      body.bslib-page-fill { padding:.6rem; }
+      #mainTabsWrap .tab-pane > .card-body { padding:.5rem; }
+      #mainTabsWrap .tab-pane .bslib-card > .card-body { padding:.5rem; }
     }
 
     /* ---- relocated site-select panel (was the sidebar) ---- */
@@ -451,13 +464,13 @@ aqua_theme <- bs_theme(
                border-color:rgba(110,230,196,.4); }
     [data-bs-theme='dark'] .qc-pill .bi { color:#6ee6c4 !important; }
 
-    /* (the navbar command band + value-box dark info-box treatment now live in
-       the DESERT-NIGHT block below, replacing the old water-flow gradient) */
+    /* (the value-box dark info-box treatment lives in the DESERT-NIGHT block
+       below, replacing the old water-flow gradient) */
 
     /* =====================================================================
        DESERT-NIGHT design tokens. The app DEFAULTS to light (:root = desert-
-       day), but the prominent INFO BOXES (the command-band navbar + the
-       value boxes) wear the dark desert-night scheme in BOTH modes (the
+       day), but the prominent INFO BOXES (the value boxes) wear the dark
+       desert-night scheme in BOTH modes (the
        'light page, dark hero' cascade look). Toggling dark swaps the tokens.
        ===================================================================== */
     :root {
@@ -488,42 +501,8 @@ aqua_theme <- bs_theme(
         linear-gradient(180deg, #04111e 0%, #020a13 100%);
     }
 
-    /* ====================================================================== *
-     *  PREMIUM DESERT-NIGHT: the navbar becomes a dark COMMAND BAND with a   *
-     *  drifting starfield + teal/coral/gold nebula, in BOTH modes. Every      *
-     *  animation is prefers-reduced-motion gated at the bottom.               *
-     * ====================================================================== */
-    @keyframes wcStars { to { background-position: 0 220px, 0 220px, 0 220px, 0 220px; } }
+    /* the value-box sheen sweep; reduced-motion gated at the bottom */
     @keyframes wcSheen { 0% { left:-65%; opacity:0; } 12% { opacity:.85; } 100% { left:135%; opacity:0; } }
-    @keyframes wcFloat { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
-
-    .navbar, .bslib-page-navbar > .navbar {
-      position: relative; overflow: hidden;
-      background-image: radial-gradient(125% 150% at 16% -12%, #0e4a66 0%, #08233a 46%, #04111e 100%) !important;
-      background-size: auto !important; animation: none !important;        /* swap the old water-flow for the command band */
-      box-shadow: 0 14px 40px rgba(3,8,20,.42), inset 0 -1px 0 rgba(52,198,216,.20) !important;
-    }
-    .navbar > * { position: relative; z-index: 1; }
-    .navbar::before {                /* drifting starfield */
-      content:''; position:absolute; inset:0; z-index:0; pointer-events:none; opacity:.55;
-      background-repeat: repeat; background-size: 210px 220px,210px 220px,210px 220px,210px 220px;
-      background-image:
-        radial-gradient(1.4px 1.4px at 30px 40px, rgba(255,255,255,.6), transparent),
-        radial-gradient(1.2px 1.2px at 150px 90px, rgba(150,230,255,.5), transparent),
-        radial-gradient(1.5px 1.5px at 90px 175px, rgba(74,163,224,.4), transparent),
-        radial-gradient(1.1px 1.1px at 175px 28px, rgba(110,230,196,.5), transparent);
-      animation: wcStars 120s linear infinite;
-    }
-    .navbar::after {                 /* aqua/blue/mint nebula */
-      content:''; position:absolute; inset:0; z-index:0; pointer-events:none; opacity:.6;
-      background:
-        radial-gradient(120px 120px at 8% 40%, rgba(52,198,216,.16), transparent 70%),
-        radial-gradient(150px 150px at 88% 24%, rgba(74,163,224,.12), transparent 70%),
-        radial-gradient(120px 120px at 60% 96%, rgba(110,230,196,.10), transparent 70%);
-    }
-    .navbar .navbar-brand, .navbar .navbar-brand * { color: #6ee6f0 !important; }
-    .navbar .navbar-brand .bi { color: #34c6d8 !important;
-      display:inline-block; animation: wcFloat 4.5s ease-in-out infinite; }
 
     /* ---- DARK 'info-box' value boxes on the LIGHT page (the cascade look) ---- *
      * bslib value_box() renders as .value-box with a bg-{theme} utility. We
@@ -564,12 +543,11 @@ aqua_theme <- bs_theme(
       box-shadow: 0 18px 36px rgba(0,0,0,.5), 0 0 0 1px rgba(52,198,216,.32) !important; }
 
     @media (prefers-reduced-motion: reduce) {
-      .navbar::before, .vb-door .value-box::before { animation: none !important; }
-      .navbar .navbar-brand .bi { animation: none !important; }
+      .vb-door .value-box::before { animation: none !important; }
       .value-box:hover, .vb-door:hover { transform: none; }
     }
 
-    /* ============ in-app mascot: loader · splash guide · celebration ============ */
+    /* ============ in-app mascot: loader · splash guide ============ */
     .mascot { display:block; width:100%; height:auto; overflow:visible; }
     .mascot-ear-l, .mascot-ear-r { transform-box:fill-box; transform-origin:50% 88%; }
     .mascot-eyes { transform-box:fill-box; transform-origin:center; }
@@ -578,7 +556,6 @@ aqua_theme <- bs_theme(
     @keyframes mascotEarR { 0%,100% { transform: rotate(0); } 50% { transform: rotate(9deg); } }
     @keyframes mascotBlink { 0%,92%,100% { transform: scaleY(1); } 96% { transform: scaleY(.1); } }
     /* loader: the droplet bobs + blinks while data loads */
-    .load-spin.mascot-spin { font-size:0; width:92px; height:auto; margin:0 auto 6px; animation:none; }
     .mascot-spin .mascot { animation: mascotBob 1.5s ease-in-out infinite; }
     .mascot-spin .mascot-ear-l { animation: mascotEarL 1.5s ease-in-out infinite; }
     .mascot-spin .mascot-ear-r { animation: mascotEarR 1.5s ease-in-out infinite; }
@@ -596,22 +573,11 @@ aqua_theme <- bs_theme(
     [data-bs-theme='dark'] .splash-guide .sg-bubble { color:#6ee6f0; }
     .splash-guide.wave .sg-mascot { transform-box:fill-box; transform-origin:50% 90%; animation: mascotWave 1s ease 3; }
     @keyframes mascotWave { 0%,100% { transform: rotate(0); } 25% { transform: rotate(-10deg); } 75% { transform: rotate(10deg); } }
-    /* celebration: the droplet hops up + fades on a notable find */
-    .mascot-cheer { position:fixed; left:50%; bottom:7%; width:118px; z-index:5000; pointer-events:none;
-      transform:translateX(-50%); animation: mascotCheerPop 1.7s ease forwards; }
-    @keyframes mascotCheerPop {
-      0% { opacity:0; transform:translate(-50%,42px) scale(.6); }
-      20% { opacity:1; transform:translate(-50%,-12px) scale(1.06); }
-      45% { transform:translate(-50%,-34px) scale(1); }
-      72% { transform:translate(-50%,-24px) scale(1); }
-      100% { opacity:0; transform:translate(-50%,-66px) scale(.9); }
-    }
     @media (max-width:640px) { .splash-guide { display:none; } }
     @media (prefers-reduced-motion: reduce) {
       .mascot-spin .mascot, .mascot-spin .mascot-ear-l, .mascot-spin .mascot-ear-r, .mascot-spin .mascot-eyes,
       .splash-guide .sg-mascot .mascot, .splash-guide .sg-mascot .mascot-ear-l, .splash-guide .sg-mascot .mascot-ear-r,
       .splash-guide .sg-mascot .mascot-eyes, .splash-guide.wave .sg-mascot { animation:none !important; }
-      .mascot-cheer { display:none; }
     }
 
     /* ====================================================================== *
@@ -797,8 +763,8 @@ INFO <- list(
   relationship = list("How the regression works", HTML(
     "An ordinary least-squares line fit to date-paired samples. <b>R²</b> is the share of variance in the
      secondary analyte explained by the main one; the <b>p-value</b> tests whether the slope differs from
-     zero; the shaded band is the 95% confidence interval. These are repeated measures through time, so
-     observations are not independent, so temporal autocorrelation makes the p-value optimistic (a lag-1
+     zero; the shaded band is the 95% confidence interval. These are repeated measures through time, not
+     independent observations, so temporal autocorrelation makes the p-value optimistic (a lag-1
      autocorrelation flag is shown). Correlation is not causation: both analytes may track a third driver
      such as discharge or season.")),
   correlations = list("How the correlation screen works", HTML(
@@ -943,23 +909,6 @@ function wcVeilOff(){ var o=document.getElementById('wcOverlay'); if(o) o.style.
    load. The veil now fires only on genuinely data-bound changes. */
 var WC_HEAVY=['site','analyte_secondary','dates','preset','cor_method','ts_mode','site_b','swap','full_range'];
 /* (the shiny:inputchanged / shiny:idle veil listeners live in APP_LISTENERS_JS) */
-
-/* ---- mascot celebration: the droplet hops up + fades on a notable find ----
-   This app has no confetti yet, so mascotCheer() is wired but unused; it clones
-   the loader mascot into a transient .mascot-cheer, ready for any future call. */
-function mascotCheer(big){
-  try {
-    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    var src = document.querySelector('#wcOverlay .mascot');
-    if (!src) return;
-    var wrap = document.createElement('div');
-    wrap.className = 'mascot-cheer';
-    wrap.appendChild(src.cloneNode(true));
-    document.body.appendChild(wrap);
-    setTimeout(function(){ if (wrap.parentNode) wrap.parentNode.removeChild(wrap); }, 1700);
-  } catch (e) {}
-}
-
 ")
 
 ## ---- JS: delegated listeners, each registration isolated ------------------
@@ -1135,8 +1084,8 @@ ui <- page_fillable(
       tags$a(class = "tb-suite", href = "https://tgilbert14.github.io/NEON-Driver-Cascade/",
              target = "_blank", rel = "noopener",
              bs_icon("diagram-3"), "Whole suite: Response Atlas"),
-      actionButton("about", tagList(bs_icon("question-circle"), " How it works"),
-                   class = "btn-outline-secondary btn-sm tb-help"),
+      actionButton("about", tagList(bs_icon("question-circle"), tags$span(class = "tb-label", "How it works")),
+                   class = "btn-outline-secondary btn-sm tb-help", `aria-label` = "How it works"),
       div(class = "tb-theme",
         tags$span(class = "tb-theme-lab", bs_icon("circle-half")),
         input_dark_mode(id = "color_mode", mode = "light")))   # DEFAULT LIGHT (dark info-boxes on a light page)
@@ -1161,7 +1110,7 @@ ui <- page_fillable(
     p(class = "data-through", data_through_txt()),
     p(class = "splash-orient",
       tags$b("Tap a site on the map"), " (coloured by the analyte you choose) to explore it, or pick one by name below. ",
-      tags$b(paste0(nrow(site_tbl), " aquatic sites")), ", from desert streams to arctic lakes."),
+      tags$b(paste0(nrow(site_tbl), " aquatic sites"), .noWS = "after"), ", from desert streams to arctic lakes."),
 
     # FLAGSHIP — the best 3 seconds: load Sycamore Creek + the flagship pair and
     # land straight on the Relationship fit (r ~ 0.86).
@@ -1181,8 +1130,9 @@ ui <- page_fillable(
                      selected = DEF_A[1], width = "100%")),
     div(class = "splash-map-wrap",
       withSpinner(leafletOutput("map", height = 540), type = 8, color = "#0E7C9B", hide.ui = TRUE)),
+    # name both cases draw_site_markers() greys out: no value, or mostly below DL
     div(class = "splash-map-hint", bs_icon("palette"),
-        " Darker = higher · grey = not measured here."),
+        " Darker = higher median · grey = not measured here, or mostly below the detection limit."),
 
     # BY-NAME PANEL (the by-name path) — site + date window + an Explore button.
     div(class = "select-panel",
@@ -1298,7 +1248,7 @@ ui <- page_fillable(
     nav_panel(
       "Compare", icon = bs_icon("graph-up"),
       card(full_screen = TRUE,
-        card_header(div(class = "d-flex justify-content-between align-items-center gap-3",
+        card_header(div(class = "d-flex justify-content-between align-items-center gap-3 flex-wrap",
                         span("Two analytes through time"),
                         div(class = "d-flex align-items-center gap-2",
                             radioButtons("ts_mode", NULL, inline = TRUE,
@@ -1328,10 +1278,10 @@ ui <- page_fillable(
     nav_panel(
       "Correlations", icon = bs_icon("bar-chart-steps"),
       card(full_screen = TRUE,
-        card_header(div(class = "d-flex justify-content-between align-items-center gap-3",
+        card_header(div(class = "d-flex justify-content-between align-items-center gap-3 flex-wrap",
                         span("Main analyte vs every other analyte"),
-                        div(class = "d-flex align-items-center gap-2",
-                            checkboxInput("cor_bh", "BH q", value = FALSE, width = "auto"),
+                        div(class = "d-flex align-items-center gap-2 flex-wrap",
+                            checkboxInput("cor_bh", "Adjusted p", value = FALSE, width = "auto"),
                             radioButtons("cor_method", NULL, inline = TRUE,
                               choices = c("Spearman" = "spearman", "Pearson" = "pearson"),
                               selected = "spearman"),
@@ -1347,9 +1297,9 @@ ui <- page_fillable(
               withSpinner(DTOutput("cor_table"), type = 8, color = "#0E7C9B", hide.ui = TRUE))),
         card_footer(class = "scope-note", HTML(
           "Top 18 shown above (open <b>Show all analytes</b> for the full table). <b style='color:#0E7C9B'>Teal</b> = reliable,
-           <b style='color:#9aa0a6'>grey</b> = under 8 paired samples or &gt; 25% below detection. Computed on
+           <b style='color:#9aa0a6'>grey</b> = under 8 paired samples or 25% or more below detection. Computed on
            co-sampled dates only; screening many analytes at once inflates chance findings, so treat them as hypothesis-generating,
-           not confirmatory. Toggle <b>BH q</b> for Benjamini-Hochberg false-discovery-adjusted p-values.")))
+           not confirmatory. Tick <b>Adjusted p</b> to add Benjamini-Hochberg false-discovery q and an effective-n p-value to the full table.")))
     ),
     nav_panel(
       "Seasonal pattern", icon = bs_icon("calendar3"),
@@ -1429,7 +1379,7 @@ ui <- page_fillable(
               textOutput("search_summary", inline = TRUE))),
 
         uiOutput("search_empty"),
-        div(style = "min-height:340px; overflow-x:auto; width:100%",
+        div(style = "overflow-x:auto; width:100%",
             DTOutput("search_table", width = "100%")),
         card_footer(class = "scope-note",
           "Click a site code, or its ", tags$b("Go to site"), " button, to load it from the bundle and open it on the map. ",
@@ -1583,9 +1533,12 @@ server <- function(input, output, session) {
         tags$p("Pick one NEON aquatic site, then compare any two of its analytes through time, against each other and across seasons."),
         tags$p("NEON Surface Water Chemistry data (DP1.20093.001), saved with the app."),
         footer = actionButton("start", "Start", class = "btn-primary")))
+      # easyClose lets Escape or a backdrop click dismiss it without Start, so
+      # mark it seen when shown: otherwise it came back on every visit
+      session$sendCustomMessage("neon_set_seen", TRUE)
     }
   })
-  # Start always counts as "seen": the welcome shows once per device
+  # Start closes it (and still marks it seen): the welcome shows once per device
   observeEvent(input$start, {
     session$sendCustomMessage("neon_set_seen", TRUE)
     removeModal()
@@ -1911,9 +1864,13 @@ server <- function(input, output, session) {
       if (!length(v)) return("n/a")
       paste0(signif(tail(v, 1), 4), if (nzchar(u)) paste0(" ", u) else "")
     }
+    # say when the latest value is from: the two analytes can be sampled on
+    # different schedules, so "latest" alone can hide a years-old number
     n_txt <- function(d) {
       k <- sum(d$belowDetection %in% 1)
-      paste0("latest of ", nrow(d), " samples", if (k > 0) paste0(" (", k, " below DL)") else "")
+      when <- d$collectDate[is.finite(d$value)]
+      paste0(if (length(when)) paste0("latest, ", format(max(when), "%b %Y"), " · ") else "",
+             nrow(d), " samples", if (k > 0) paste0(" (", k, " below DL)") else "")
     }
     latestA <- latest(ma, unitA); latestB <- latest(sb, unitB)
     r <- if (n >= 8) suppressWarnings(stats::cor(p$x, p$y, method = "spearman")) else NA_real_
@@ -2117,7 +2074,8 @@ server <- function(input, output, session) {
       labs(x = axis_title(A, unitA), y = axis_title(B, unitB),
            title = paste0(analyte_display(B), " vs ", analyte_display(A)), subtitle = sub) +
       theme_neon()
-    ggplotly(pp, tooltip = "text") |> layout(legend = list(orientation = "h", y = -0.2)) |>
+    # on a phone the x-axis title wraps to two lines: drop the legend below it
+    ggplotly(pp, tooltip = "text") |> layout(legend = list(orientation = "h", y = if (narrow()) -0.39 else -0.25)) |>
       plotly_theme(mode(), narrow()) |> plotly_clean(paste0(input$site, "_", A, "_vs_", B, "_regression"))
   }, mode()) })
 
@@ -2175,8 +2133,12 @@ server <- function(input, output, session) {
                      ifelse(heavy_censor, sprintf("<br>⚠ %.0f%% below detection, exploratory only", 100 * pct_below), ""),
                      ifelse(!reliable & !heavy_censor, "<br>⚠ low n, interpret with care", ""))), size = 3.2) +
       scale_color_manual(values = c(`TRUE` = COL$main, `FALSE` = "#BBBBBB")) +
-      scale_x_continuous(limits = c(-1, 1), breaks = seq(-1, 1, .5)) +
-      labs(x = paste0(tools::toTitleCase(input$cor_method), " correlation with ", analyte_display(main_a())), y = NULL) +
+      # a phone's narrow plot area fits three ticks without overlap
+      scale_x_continuous(limits = c(-1, 1), breaks = if (isTRUE(narrow())) c(-1, 0, 1) else seq(-1, 1, .5)) +
+      # an axis title centres on the plot area, which the analyte names push far
+      # right on a phone: there the label becomes the (left-anchored) title
+      { xlab <- paste0(tools::toTitleCase(input$cor_method), " correlation with ", analyte_display(main_a()))
+        if (isTRUE(narrow())) labs(x = NULL, y = NULL, title = xlab) else labs(x = xlab, y = NULL) } +
       theme_neon() + theme(legend.position = "none", axis.text.y = element_text(size = 10.5))
     ggplotly(pp, tooltip = "text") |> layout(margin = list(l = 10)) |>
       plotly_theme(mode(), narrow()) |> plotly_clean(paste0(input$site, "_correlations"))
@@ -2240,7 +2202,9 @@ server <- function(input, output, session) {
            title = paste0("Monthly climatology · ", analyte_display(main_a()),
                           " · n = ", n_all, if (k_bdl > 0) paste0(" (", k_bdl, " below DL)") else "")) +
       theme_neon()
-    ggplotly(pp, tooltip = "text") |> plotly_theme(mode(), narrow()) |> plotly_clean(paste0(input$site, "_climatology"))
+    # half-width card: wrap the title (its n disclosure) sooner than the default
+    ggplotly(pp, tooltip = "text") |> plotly_theme(mode(), narrow(), title_width = 56) |>
+      plotly_clean(paste0(input$site, "_climatology"))
   }, mode()) })
 
   output$stl <- renderPlotly({ safe_plotly({
@@ -2277,6 +2241,17 @@ server <- function(input, output, session) {
     out <- tibble(ym = full$ym, observed = full$v, any_bdl = full$any_bdl %in% TRUE,
                   trend = cmp$trend, seasonal = cmp$seasonal, remainder = cmp$remainder)
     unit <- pretty_unit(df$units[1], main_a())
+    # the disclosure line, wrapped to the card so no clause is cut off (a phone
+    # gets one or two clauses per line)
+    cap <- wrap_plotly_label(paste(c(
+      sprintf("%d of %d months real", n_real, n_tot),
+      sprintf("%d interpolated before decomposition", n_fill),
+      paste0("n = ", n_all, if (k_bdl > 0) paste0(" (", k_bdl, " below DL)") else ""),
+      if (show_mc) "lab method change Jul 2019 (lower detection limits)",
+      if (mixes_dl) "trend partly tracks the detection limit"), collapse = " · "),
+      if (isTRUE(narrow())) 44 else 92)
+    ytitle <- list(text = axis_title(main_a(), df$units[1]))
+    if (isTRUE(narrow())) ytitle <- list(text = wrap_plotly_label(ytitle$text, 30)$text, font = list(size = 13))
     p1 <- plot_ly(out, x = ~ym) |>
       add_trace(data = out |> filter(!any_bdl), y = ~observed, type = "scatter", mode = "markers",
                 name = "observed", marker = list(color = "rgba(120,130,140,.6)", size = 5),
@@ -2293,16 +2268,15 @@ server <- function(input, output, session) {
       add_trace(data = out, y = ~(trend + seasonal), type = "scatter", mode = "lines", name = "trend + seasonal",
                 line = list(color = COL$secondary, width = 1.4, dash = "dot"), opacity = .8,
                 hovertemplate = "%{y:.3g}<extra></extra>") |>
-      layout(yaxis = list(title = axis_title(main_a(), df$units[1])), xaxis = list(title = ""),
-             legend = list(orientation = "h", y = -0.18, x = 0), margin = list(t = 46, b = 64),
-             title = list(
-               text = paste0("<span style='font-size:11.5px;color:#9aa4ad;font-weight:400'>",
-                             n_real, " of ", n_tot, " months real · ", n_fill, " interpolated before decomposition",
-                             " · n = ", n_all, if (k_bdl > 0) paste0(" (", k_bdl, " below DL)") else "",
-                             if (show_mc) " · lab method change Jul 2019 (lower detection limits)" else "",
-                             if (mixes_dl) " · trend partly tracks the detection limit" else "",
-                             "</span>"),
-               x = 0, xanchor = "left", y = 0.99, yanchor = "top"))
+      # the caption's size lives on title.font (not an inline span) so plotly can
+      # measure its lines; on a touch screen it starts below the modebar
+      layout(yaxis = list(title = ytitle),
+             xaxis = list(title = ""),
+             legend = list(orientation = "h", y = -0.18, x = 0),
+             margin = list(t = (if (isTRUE(narrow())) 44 else 16) + 15 * cap$lines + 8, b = 64),
+             title = list(text = cap$text, font = list(size = 11.5, color = "#9aa4ad"),
+                          xref = "container", x = 0, xanchor = "left", pad = list(l = 10, t = if (isTRUE(narrow())) 44 else 16),
+                          yref = "container", y = 1, yanchor = "top"))
     if (nrow(df)) p1 <- add_time_context(p1, main_a(), min(df$collectDate), max(df$collectDate), D$built)
     p1 |> plotly_theme(mode(), narrow()) |> plotly_clean(paste0(input$site, "_STL"))
   }, mode()) })
@@ -2334,7 +2308,8 @@ server <- function(input, output, session) {
     lapply(preds, function(p) {
       v <- suppressWarnings(as.numeric(w[[p]])); v <- v[is.finite(v)]
       if (!length(v)) return(NULL)
-      sliderInput(paste0("pred_", p), analyte_display(p),
+      # no tick grid: its last two labels collided ("36.238.56"); the ends and the value still show
+      sliderInput(paste0("pred_", p), analyte_display(p), ticks = FALSE,
                   min = round(min(v), 3), max = round(max(v), 3), value = round(stats::median(v), 3))
     })
   })
@@ -2360,9 +2335,12 @@ server <- function(input, output, session) {
   # the only slider-dependent piece: the live point estimate
   pred_yhat <- reactive({
     b <- pred_base(); if (b$status != "ok") return(NA_real_)
-    newd <- as.data.frame(lapply(b$preds, function(p) input[[paste0("pred_", p)]]))
-    names(newd) <- b$preds
-    if (any(vapply(newd, function(x) is.null(x) || !is.finite(x), logical(1)))) return(NA_real_)
+    # a slider is NULL until its renderUI binds (and never exists for a predictor
+    # with no finite values in the window): wait with NA instead of erroring
+    vals <- lapply(b$preds, function(p) input[[paste0("pred_", p)]])
+    ok <- vapply(vals, function(x) length(x) == 1 && is.numeric(x) && is.finite(x), logical(1))
+    if (!all(ok)) return(NA_real_)
+    newd <- as.data.frame(stats::setNames(vals, b$preds), check.names = FALSE)
     tryCatch(as.numeric(stats::predict(b$fit, newd)), error = function(e) NA_real_)
   })
 
@@ -2427,7 +2405,12 @@ server <- function(input, output, session) {
     keep <- c("collectDate", intersect(c(main_a(), sec_a()), names(w)),
               setdiff(names(w), c("site", "collectDate", main_a(), sec_a())))
     show <- w[, intersect(keep, names(w)), drop = FALSE] |> arrange(collectDate)
-    datatable(show, rownames = FALSE, options = list(pageLength = 12, scrollX = TRUE, dom = "tip"))
+    # replicate means printed 15 digits (4.63966666666667): show at most six
+    # significant digits; sorting and the downloads keep the full value
+    num_cols <- unname(which(vapply(show, is.numeric, logical(1)))) - 1L
+    datatable(show, rownames = FALSE, options = list(pageLength = 12, scrollX = TRUE, dom = "tip",
+      columnDefs = list(list(targets = num_cols, render = JS(
+        "function(d, type){ return (type === 'display' && d !== null && d !== '' && isFinite(d)) ? String(+(+d).toPrecision(6)) : d; }")))))
   })
 
   fn_base <- reactive({ sp <- dates_d(); paste0(input$site, "-SWC-", format(sp[1], "%Y"), "-", format(sp[2], "%Y")) })
@@ -2626,18 +2609,28 @@ server <- function(input, output, session) {
             hovertemplate = ~paste0("<b>", siteLab, "</b><br>%{x|%b %d, %Y}<br>%{y:.4g} ", pretty_unit(unit, A),
                                     ifelse(bdl, " (below DL)", ""), "<extra></extra>"))
     p2 <- nd_rug(p2, nd, rug_y(df$value), who = nd$site)
+    # plotly drops the top-anchor shift from a multi-line title, so y = 0.98 put
+    # its first line above the figure: pin it to the top with padding instead.
+    # On a phone the modebar is always shown and the two counts do not fit on
+    # one line: start below the modebar and give each count a line.
+    nw <- isTRUE(narrow())
+    grey <- function(s) paste0("<span style='font-size:11.5px;color:#9aa4ad'>", htmltools::htmlEscape(s), "</span>")
+    ttl <- list(text = paste0(analyte_display(A), " · two sites<br>",
+                              if (nw) paste0(grey(n_lab(s1)), "<br>", grey(n_lab(s2)))
+                              else grey(paste0(n_lab(s1), " · ", n_lab(s2)))),
+                font = list(size = 14), xref = "container", yref = "container",
+                x = 0, xanchor = "left", y = 1, yanchor = "top", pad = list(l = 10, t = if (nw) 44 else 20))
+    # the rotated y title ran taller than a phone's plot area, into the title
+    ytl <- if (nw) list(text = wrap_plotly_label(axis_title(A, unit), 30)$text, font = list(size = 13))
+           else axis_title(A, unit)
     p2 <- p2 |>
       layout(hovermode = "x unified",
-             yaxis = list(title = axis_title(A, unit)),
+             yaxis = list(title = ytl, automargin = nw),
              xaxis = list(title = "", type = "date", showspikes = TRUE, spikemode = "across",
                           spikethickness = 1, spikecolor = "#9aa7b0", spikedash = "dot"),
-             legend = list(orientation = "h", y = -0.22, x = 0), margin = list(t = 64, b = 74),
-             title = list(text = paste0(analyte_display(A), " · two sites",
-                                        "<br><span style='font-size:11.5px;color:#9aa4ad'>",
-                                        htmltools::htmlEscape(n_lab(s1)), " · ",
-                                        htmltools::htmlEscape(n_lab(s2)), "</span>"),
-                          font = list(size = 14),
-                          x = 0, xanchor = "left", y = 0.98, yanchor = "top"))
+             legend = list(orientation = "h", y = -0.22, x = 0),
+             margin = list(t = if (nw) 44 + 3 * 18 + 8 else 64, b = 74),
+             title = ttl)
     p2 <- add_time_context(p2, A, min(dall$collectDate), max(dall$collectDate), D$built)
     p2 |> plotly_theme(mode(), narrow()) |> plotly_clean(paste0(s1, "_vs_", s2, "_", A))
   }, mode()) })
@@ -2671,8 +2664,8 @@ server <- function(input, output, session) {
   }
 
   # the choice card bound to each marker: site facts + the two buttons. They fire
-  # the SAME inputs the server already handles (mapExplore loads + jumps to
-  # Compare; mapInfo opens the About modal), so no new server wiring is needed.
+  # the SAME inputs the server already handles (mapExplore loads the site and
+  # opens Overview; mapInfo opens the About modal), so no new server wiring is needed.
   # The Explore button closes its own popup first: the splash hides right after,
   # and an open popup's autoPan on a hidden map can loop.
   map_popup_html <- function(code, ana, med, nobs, unit, n_below = 0L, mostly_bdl = FALSE) {
@@ -2778,12 +2771,6 @@ server <- function(input, output, session) {
   observeEvent(list(main_a(), dates_d(), input$site, narrow()), {
     draw_site_markers(leaflet::leafletProxy("map"), main_a(), dates_d(), input$site)
   }, ignoreInit = TRUE)
-
-  output$map_footer <- renderUI({
-    HTML(sprintf("Markers coloured by the median <b>%s</b> at each site over the selected window (darker = higher);
-                  grey = not measured there, or mostly below the detection limit. The selected site is ringed.",
-                 analyte_display(main_a())))
-  })
 
   # ---- Map site-picker: tap a marker -> its choice popup (Explore | About) ----
   # The choice card is bound DIRECTLY into each leaflet marker popup (see
@@ -3011,8 +2998,12 @@ server <- function(input, output, session) {
     rng <- search_range(); u <- search_unit()
     lab <- tagList(bs_icon("123"), if (identical(input$search_op, "between")) " Low value" else " Value",
                    if (nzchar(u)) span(class = "scope-note", paste0(" (", u, ")")) else NULL)
+    # start at the median of the site medians, so about half the network matches
+    # (the midpoint of the range left one saline site matching for conductance)
+    v <- search_analyte_rows()$median; v <- v[is.finite(v)]
     numericInput("search_val1", label = lab,
-                 value = signif(stats::median(rng), 3), step = .nice_step(rng), width = "100%")
+                 value = signif(if (length(v)) stats::median(v) else mean(rng), 3),
+                 step = .nice_step(rng), width = "100%")
   })
   output$search_val2_ui <- renderUI({
     rng <- search_range(); u <- search_unit()
@@ -3033,13 +3024,13 @@ server <- function(input, output, session) {
     }
     op <- input$search_op %||% "gt"
     v1 <- suppressWarnings(as.numeric(input$search_val1))
-    if (!is.finite(v1)) return(r[0, ])   # wait for a value
+    if (length(v1) != 1 || !is.finite(v1)) return(r[0, ])   # wait for a value (NULL until bound)
     keep <- switch(op,
       gt = r$median >  v1,
       lt = r$median <  v1,
       between = {
         v2 <- suppressWarnings(as.numeric(input$search_val2))
-        if (!is.finite(v2)) return(r[0, ])
+        if (length(v2) != 1 || !is.finite(v2)) return(r[0, ])
         lo <- min(v1, v2); hi <- max(v1, v2)
         r$median >= lo & r$median <= hi
       })
@@ -3089,7 +3080,9 @@ server <- function(input, output, session) {
                         esc_site, htmltools::htmlEscape(r$site)),
       Name    = r$siteName %|na|% r$site,
       State   = r$state %|na|% "n/a",
-      Median  = ifelse(mostly_bdl, "mostly below DL", format(signif(r$median, 4), trim = TRUE)),
+      # each value on its own: format() gave the whole column one style ("795.0", or 7.950e+02)
+      Median  = ifelse(mostly_bdl, "mostly below DL",
+                       trimws(formatC(signif(r$median, 4), format = "fg", digits = 4))),
       Mean    = signif(r$mean, 4),
       n       = r$n,
       `below-DL` = ifelse(is.finite(pb), paste0(round(100 * pb), "%"), "n/a"),
@@ -3105,7 +3098,8 @@ server <- function(input, output, session) {
     # escape every column except the two that carry our own link/button HTML
     datatable(df, escape = setdiff(seq_len(ncol(df)), c(1L, j_btn + 1L)),
               rownames = FALSE, selection = "none",
-              options = list(pageLength = 15, dom = "ftip", order = list(), scrollX = TRUE,
+              # at most one row per site (34): one scrolling list, no pager
+              options = list(paging = FALSE, dom = "ft", order = list(), scrollX = TRUE,
                              columnDefs = list(
                                list(orderable = FALSE, targets = c(0L, j_btn)),
                                list(orderData = j_hid[1], targets = j_med),

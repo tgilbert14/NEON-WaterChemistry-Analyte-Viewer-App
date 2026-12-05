@@ -22,8 +22,12 @@ on:
 permissions:
   contents: read
 
+# Scheduled and dispatched runs share one group, so two publishers never race on the
+# review branch. Pull-request runs never publish, so each PR gets its own group: in
+# the shared group, a PR push queued while another run is in progress would cancel
+# the scheduled run waiting its turn (GitHub keeps one pending run per group).
 concurrency:
-  group: water-chemistry-refresh
+  group: ${{ github.event_name == 'pull_request' && format('water-chemistry-refresh-pr-{0}', github.event.pull_request.number) || 'water-chemistry-refresh' }}
   cancel-in-progress: false
 
 env:
@@ -135,6 +139,10 @@ jobs:
         with:
           r-version: "4.5.2"
           use-public-rspm: false
+          # Resolve every package from the dated snapshot only. Without this,
+          # setup-r adds a moving CRAN mirror and pak takes the newest version
+          # of any unpinned direct package (shiny 1.15.0, 2026-11-20).
+          cran: https://packagemanager.posit.co/cran/__linux__/jammy/2026-07-15
 
       - name: Restore the exact reviewed Connect package graph
         uses: r-lib/actions/setup-r-dependencies@d3c5be51b12e724e68f33216ca3c148b66d5f0b6 # v2
@@ -142,7 +150,7 @@ jobs:
           packages: ${{ steps.lock_specs.outputs.packages }}
           pak-version: stable
           dependencies: '"hard"'
-          cache-version: water-connect-lock-v1-${{ hashFiles('config/connect-manifest-packages-v1.json') }}
+          cache-version: water-connect-lock-v2-${{ hashFiles('config/connect-manifest-packages-v1.json') }}
           install-pandoc: "false"
           install-quarto: "false"
 
@@ -189,6 +197,10 @@ jobs:
         with:
           r-version: "4.5.2"
           use-public-rspm: false
+          # Resolve every package from the dated snapshot only. Without this,
+          # setup-r adds a moving CRAN mirror and pak takes the newest version
+          # of any unpinned direct package (shiny 1.15.0, 2026-11-20).
+          cran: https://packagemanager.posit.co/cran/__linux__/jammy/2026-07-15
 
       - name: Install build and runtime-manifest dependencies
         uses: r-lib/actions/setup-r-dependencies@d3c5be51b12e724e68f33216ca3c148b66d5f0b6 # v2
@@ -207,7 +219,7 @@ jobs:
             url::https://packagemanager.posit.co/cran/2026-07-15/src/contrib/sp_2.2-1.tar.gz
           pak-version: stable
           dependencies: '"hard"'
-          cache-version: water-refresh-geo-closure-bslib-0.10.0-v2
+          cache-version: water-refresh-geo-closure-bslib-0.10.0-v3
           install-pandoc: "false"
           install-quarto: "false"
 
@@ -263,7 +275,8 @@ jobs:
             exit 1
           fi
           # shellcheck disable=SC2016 # the single-quoted program is R, not shell
-          Rscript --vanilla -e 'fs <- system2("git", c("ls-files", "*.R"), stdout = TRUE); stopifnot(length(fs) > 0); for (f in fs) invisible(parse(f)); cat("Parsed", length(fs), "R files.\n")'
+          # shQuote keeps the shell from expanding *.R to the two root files
+          Rscript --vanilla -e 'fs <- system2("git", c("ls-files", shQuote("*.R")), stdout = TRUE); stopifnot(length(fs) > 0, any(grepl("/", fs, fixed = TRUE))); for (f in fs) invisible(parse(f)); cat("Parsed", length(fs), "R files.\n")'
           bash -n scripts/connect_runtime_smoke.sh scripts/post_deploy_smoke.sh
           git diff --check
 
@@ -347,6 +360,10 @@ jobs:
         with:
           r-version: "4.5.2"
           use-public-rspm: false
+          # Resolve every package from the dated snapshot only. Without this,
+          # setup-r adds a moving CRAN mirror and pak takes the newest version
+          # of any unpinned direct package (shiny 1.15.0, 2026-11-20).
+          cran: https://packagemanager.posit.co/cran/__linux__/jammy/2026-07-15
 
       - name: Install validator dependency
         uses: r-lib/actions/setup-r-dependencies@d3c5be51b12e724e68f33216ca3c148b66d5f0b6 # v2
@@ -354,7 +371,7 @@ jobs:
           packages: jsonlite, digest, dplyr, tidyr, tibble
           pak-version: stable
           dependencies: '"hard"'
-          cache-version: water-refresh-validator-v2
+          cache-version: water-refresh-validator-v3
           install-pandoc: "false"
           install-quarto: "false"
 
@@ -468,6 +485,10 @@ jobs:
         with:
           r-version: "4.5.2"
           use-public-rspm: false
+          # Resolve every package from the dated snapshot only. Without this,
+          # setup-r adds a moving CRAN mirror and pak takes the newest version
+          # of any unpinned direct package (shiny 1.15.0, 2026-11-20).
+          cran: https://packagemanager.posit.co/cran/__linux__/jammy/2026-07-15
 
       - name: Publish or update the review branch
         id: publish

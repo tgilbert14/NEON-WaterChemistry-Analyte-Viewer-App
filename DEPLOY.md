@@ -14,10 +14,11 @@ The landing cover is GitHub Pages, served from `docs/`:
 ## Connect Cloud
 
 Connect Cloud deploys from the public GitHub repo (`main`, primary file `app.R`) using
-`manifest.json`, and republishes on every push to `main`. The runtime contract is exactly
-`app.R`, `helpers.R`, `scripts/water_unit_contract.R`, `data/codebook.csv`,
-`data/neon_swc.rds` and `data/search_index.rds`: no recovery backups, cache, `legacy/`,
-or download-only packages.
+`manifest.json`, and republishes on every push to `main`. The runtime contract is exactly the
+eight files in `scripts/runtime_manifest_files.R`: `app.R`, `helpers.R`,
+`scripts/water_unit_contract.R`, `data/codebook.csv`, `data/neon_swc.rds`,
+`data/search_index.rds`, `www/pincards.js` and `www/vendor/html-to-image-1.11.11.js`. No
+recovery backups, cache, `legacy/`, README images or download-only packages.
 
 Refresh the manifest whenever a runtime file changes:
 
@@ -38,8 +39,8 @@ in Chromium (`scripts/connect_runtime_smoke.sh --browser`, which runs
 Cloud, rejects Posit host error pages, runs the same browser smoke against the live URL, and
 opens or updates a production-health issue on failure.
 
-The free tier sleeps between visits, so the first request after a quiet spell takes a few
-seconds; the cover says so under its button.
+The app sleeps between visits on the free tier; the first request after a quiet spell takes a
+few seconds, and the cover says so under its button.
 
 ### Response headers
 

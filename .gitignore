@@ -32,3 +32,10 @@ data/precompute_fetch_receipt.json
 
 # browser smoke dependencies (package-lock.json is committed)
 node_modules/
+
+# OS, IDE and deploy leftovers (Connect Cloud deploys from git, not rsconnect/)
+.DS_Store
+rsconnect/
+# local scratch
+scratch/
+tmp/
