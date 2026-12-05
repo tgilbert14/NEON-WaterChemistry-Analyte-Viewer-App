@@ -3498,13 +3498,13 @@
       "checksum": "1dbeae8518ec0aef049cbd3d1d58b4e4"
     },
     "data/codebook.csv": {
-      "checksum": "d435e2ca437c56aafcf1effb6e4e872c"
+      "checksum": "91446ba3c0d4df7b1f2ece0abe633ca4"
     },
     "data/neon_swc.rds": {
-      "checksum": "a08f22550b452a01f9cb65bfd9f12b88"
+      "checksum": "9ff13bc69e7c1d28a23aeb239f3c885a"
     },
     "data/search_index.rds": {
-      "checksum": "d3464eebbd901192dfce412e1f576653"
+      "checksum": "c6b128111bfb095aa5322f1dcc8996a8"
     },
     "helpers.R": {
       "checksum": "dc16e70266f7be2809adec19d402478c"
