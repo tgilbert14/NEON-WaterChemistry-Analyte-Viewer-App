@@ -548,7 +548,26 @@ need(identical(index$built$runtime_unit_policy, WATER_UNIT_POLICY) &&
        identical(index$built$runtime_unit_exclusion_sha256,
                  water_unit_receipt_sha256(runtime_result$excluded)),
      "Search index runtime-unit receipt disagrees with the source bundle.")
-need(identical(index$per_site, expected_per_site),
+# The per-site table is compared by content: every non-numeric column, the NA
+# positions and the integer columns must be identical; doubles must agree within
+# 1e-9 of their size. R averages in long double on Linux x86 and in double on
+# Apple silicon, so an index built on a Mac differs from a Linux recomputation
+# in the last digits (up to 2e-11 on a mean) with nothing wrong, and an exact
+# test could only be met by files built in CI.
+same_per_site <- function(a, b, tol = 1e-9) {
+  if (!is.data.frame(a) || !is.data.frame(b) || !identical(dim(a), dim(b)) ||
+      !identical(names(a), names(b)) || !identical(class(a), class(b))) return(FALSE)
+  for (n in names(a)) {
+    x <- a[[n]]; y <- b[[n]]
+    if (is.double(x) && is.double(y) && !inherits(x, "Date") && !inherits(x, "POSIXct")) {
+      if (!identical(is.na(x), is.na(y)) || !identical(attributes(x), attributes(y))) return(FALSE)
+      ok <- !is.na(x)
+      if (any(ok) && any(abs(x[ok] - y[ok]) > tol * pmax(1, abs(y[ok])))) return(FALSE)
+    } else if (!identical(x, y)) return(FALSE)
+  }
+  TRUE
+}
+need(same_per_site(index$per_site, expected_per_site),
      paste0(
        "Search index per-site rows differ from independent recomputation ",
        "of values, statistics, years, metadata, labels, units, or ordering."
