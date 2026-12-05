@@ -1,5 +1,50 @@
 # Build, test, and handoff record
 
+## 2026-12-05 MST - the lock and `manifest.json` record what `check` installs
+
+- Branch `deps/lock-suite-versions` on `main` @ `dad0ead`, which carries #34 and
+  the December data (#36). Pull request #37.
+- One package set. `config/connect-manifest-packages-v1.json` and
+  `manifest.json` hold the 103 records `check` installs from `ci/packages.txt`
+  and the 2026-07-15 snapshot. 35 versions moved: the 34 that `check` already
+  installed differently (shiny 1.13.0 to 1.14.0, rlang 1.1.7 to 1.3.0, sf 1.0-24
+  to 1.1-1 and 31 more) and bslib 0.10.0 to 0.11.0, whose pin is gone from
+  `ci/packages.txt` and from the producer's list in `refresh-data.yml`. The
+  package names did not change. `terra` stays at 1.8-50; `neonUtilities` and
+  `arrow` stay out. The cache key is `water-refresh-geo-closure-v4` in both
+  places.
+- The lock is kept. The refresh validator compares a candidate's package
+  records with it in a job that installs no app packages, and
+  `connect_cold_start` derives its `name@version` list from it; both read the
+  new lock unchanged.
+- `ci/test.sh` passes `--require-exact-packages` in CI again.
+- `scripts/write_manifest.R` copies the lock by default, as before. With
+  `MANIFEST_PACKAGES=installed`, which `ci/app.conf` sets for the ci/ scripts,
+  it records the packages the run installed in the lock's record form, so
+  `ci/manifest.sh` compares the committed manifest with a real install.
+  `--relock` copies `manifest.json`'s records into the lock. `DEPLOY.md`,
+  "Changing a package", has the steps.
+- The records come from check run 47532385006 on the first commit. That run
+  failed as intended in "Run the app's tests" and "Check manifest.json" and
+  uploaded the manifest it built. The old records had been captured on Windows,
+  and the terra record carried a later release's description with the version
+  field set to 1.8-50.
+- The lock's three readers (`scripts/write_manifest.R`,
+  `scripts/verify_refresh_candidate.R`, `tests/test_connect_package_lock.R`)
+  accept any 40-character `source_commit` in place of one fixed id. The count of
+  103 and terra 1.8-50 are still checked.
+- Layout, the old lock library against the new set on the same files and the
+  December data, every tab plus first load, About and dark mode at 1440 px and
+  375 px: card headers have 4 px of vertical padding in place of 8 px; the tabs
+  sit 4 px higher and tab content 8 px higher; input labels sit 6 px closer to
+  their inputs; pages are 6 to 34 px shorter; the full table under "Show all
+  analytes" renders when it is opened. Widths, fonts, colours, charts, the map
+  and tables are unchanged. No page or console errors and no sideways scroll.
+  The images are on the branch `evidence/lock-suite-versions`.
+- Local proof on macOS, R 4.5.2: `BOOT_PORT=7493 bash ci/local.sh` passed.
+- After the merge: watch `live`, and that Connect compiles sf 1.1-1 on its
+  jammy image as it does for the eight sibling apps.
+
 ## 2026-12-04 MST - `refresh-data.yml` no longer runs on pull requests
 
 - Branch `ci/refresh-no-pr`, rebased on `main` @ `7a2a2b9`, which already

@@ -997,8 +997,8 @@ need(identical(connect_lock$schema_version, 1L) &&
        identical(connect_lock$platform, "4.5.2") &&
        identical(connect_lock$locale, "C") &&
        identical(connect_lock$repository, snapshot) &&
-       identical(connect_lock$source_commit,
-                 "31b2e921a80aa262741c44f2282c781f394e1a90"),
+       is.character(connect_lock$source_commit) &&
+       grepl("^[0-9a-f]{40}$", connect_lock$source_commit),
      "Reviewed Connect package-lock metadata is invalid.")
 need(identical(manifest$platform, connect_lock$platform) &&
        identical(manifest$locale, connect_lock$locale),

@@ -30,7 +30,7 @@ Do not hand-write an `appFiles` vector: the script and its regression share the 
 runtime-file allowlist and enforce pinned package sources and checksums. Ordinary runtime and
 data rebuilds keep the reviewed 103-package graph in
 `config/connect-manifest-packages-v1.json`; a dependency change needs a separately reviewed
-lock update.
+lock update (see "Changing a package" below).
 
 Every pull request has to pass one workflow, `check` (`.github/workflows/check.yml`;
 [`ci/README.md`](ci/README.md) explains each step). It runs the tests in `tests/`, starts the app
@@ -44,12 +44,40 @@ content with the committed files, runs `scripts/verify_refresh_candidate.R` agai
 commit's bundle (Linux only), and cold-boots exactly the runtime files in `manifest.json`: it
 requires the readiness marker, page title and `lang="en"` over HTTP and drives the local app in
 Chromium (`scripts/connect_runtime_smoke.sh --browser`, which runs `scripts/browser_smoke.mjs`).
-It runs on `check`'s package library; the exact versions in `manifest.json` are restored and
-required (`--require-exact-packages`) only by the scheduled refresh's `connect_cold_start` job.
+In `check` every installed package version must also equal `manifest.json`'s
+(`--require-exact-packages`); the scheduled refresh's `connect_cold_start` job restores the same
+versions from the lock alone and requires them again.
 The refresh workflow runs on its schedule and by hand only, never on a pull request. After a
 push to `main`, the `live` workflow (`ci/live.sh`) waits for Connect Cloud to serve that
 commit's runtime receipt, rejects Posit host error pages, runs the same browser smoke against the
 live URL, and opens or updates a production-health issue on failure.
+
+### Changing a package
+
+The lock (`config/connect-manifest-packages-v1.json`) and `manifest.json` hold the same 103
+package records: the versions `check` installs from `ci/packages.txt` and the dated snapshot in
+`ci/app.conf`. `check` holds them to that in two steps. `ci/test.sh` cold-boots the app and
+requires every installed version to equal `manifest.json`'s. `ci/manifest.sh` runs
+`scripts/write_manifest.R` with `MANIFEST_PACKAGES=installed` (set in `ci/app.conf`), so the
+manifest it builds records what the run installed, and compares that with the committed one. Run
+by hand or by the refresh, the writer copies the lock instead and only refreshes the checksums.
+
+To change a package version, or add or drop a package:
+
+1. Edit `ci/packages.txt` and the same list in `refresh-data.yml` (`build_candidate`), and push.
+   `check` fails, and its "Check manifest.json" step lists each package that moved.
+2. Fetch the manifest that run generated with the two commands the step prints, which copy it
+   over `manifest.json`.
+3. Run `Rscript --vanilla scripts/write_manifest.R --relock`. It copies the manifest's package
+   records into the lock and needs only `jsonlite`.
+4. Commit both files and push. `check` passes once the lock, the manifest and its own install
+   agree.
+
+`terra` stays at 1.8-50 and `neonUtilities` and `arrow` stay out: the writer and `--relock`
+refuse anything else. If the number of packages changes, update the `103` in
+`scripts/write_manifest.R`, `scripts/verify_refresh_candidate.R` and
+`tests/test_connect_package_lock.R` in the same pull request. After the merge, watch `live`:
+Connect installs the new versions on its own build image.
 
 The app sleeps between visits on the free tier; the first request after a quiet spell takes a
 few seconds, and the cover says so under its button.

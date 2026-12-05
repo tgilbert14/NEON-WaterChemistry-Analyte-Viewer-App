@@ -13,7 +13,7 @@ tidyr
 tibble
 readr
 shiny
-bslib@0.10.0
+bslib
 bsicons
 ggplot2
 plotly@4.12.0

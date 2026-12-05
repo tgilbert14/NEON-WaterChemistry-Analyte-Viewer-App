@@ -21,7 +21,9 @@ stopifnot(
   identical(lock$platform, "4.5.2"),
   identical(lock$locale, "C"),
   identical(lock$repository, snapshot),
-  identical(lock$source_commit, "31b2e921a80aa262741c44f2282c781f394e1a90"),
+  # The commit whose package list and snapshot the records were generated from.
+  is.character(lock$source_commit),
+  grepl("^[0-9a-f]{40}$", lock$source_commit),
   length(lock$packages) == 103L,
   identical(manifest$platform, lock$platform),
   identical(manifest$locale, lock$locale),
