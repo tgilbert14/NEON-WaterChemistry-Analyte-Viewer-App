@@ -44,8 +44,9 @@ content with the committed files, runs `scripts/verify_refresh_candidate.R` agai
 commit's bundle (Linux only), and cold-boots exactly the runtime files in `manifest.json`: it
 requires the readiness marker, page title and `lang="en"` over HTTP and drives the local app in
 Chromium (`scripts/connect_runtime_smoke.sh --browser`, which runs `scripts/browser_smoke.mjs`).
-In CI it also requires the installed package versions to equal `manifest.json`'s. The refresh
-workflow runs on its schedule and by hand only, never on a pull request. After a
+It runs on `check`'s package library; the exact versions in `manifest.json` are restored and
+required (`--require-exact-packages`) only by the scheduled refresh's `connect_cold_start` job.
+The refresh workflow runs on its schedule and by hand only, never on a pull request. After a
 push to `main`, the `live` workflow (`ci/live.sh`) waits for Connect Cloud to serve that
 commit's runtime receipt, rejects Posit host error pages, runs the same browser smoke against the
 live URL, and opens or updates a production-health issue on failure.
