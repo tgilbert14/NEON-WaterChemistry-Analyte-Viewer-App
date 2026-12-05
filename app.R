@@ -404,7 +404,13 @@ aqua_theme <- bs_theme(
       #cor_lolli { height:720px !important; }
       .context-band .cb-armed { flex-basis:100%; order:3; }
       .context-band .cb-actions { margin-left:0; flex:1 1 100%; flex-wrap:wrap; row-gap:.3rem; }
+      .context-band .cb-report { border-left:none; }   /* a wrapped Report kept a stray divider */
       .card-header .btn-group { flex-wrap:wrap; }
+      /* page, tab card and chart card padding left a chart 259 of 375 px:
+         tighten all three on a phone */
+      body.bslib-page-fill { padding:.6rem; }
+      #mainTabsWrap .tab-pane > .card-body { padding:.5rem; }
+      #mainTabsWrap .tab-pane .bslib-card > .card-body { padding:.5rem; }
     }
 
     /* ---- relocated site-select panel (was the sidebar) ---- */
@@ -2069,7 +2075,7 @@ server <- function(input, output, session) {
            title = paste0(analyte_display(B), " vs ", analyte_display(A)), subtitle = sub) +
       theme_neon()
     # on a phone the x-axis title wraps to two lines: drop the legend below it
-    ggplotly(pp, tooltip = "text") |> layout(legend = list(orientation = "h", y = if (narrow()) -0.36 else -0.25)) |>
+    ggplotly(pp, tooltip = "text") |> layout(legend = list(orientation = "h", y = if (narrow()) -0.39 else -0.25)) |>
       plotly_theme(mode(), narrow()) |> plotly_clean(paste0(input$site, "_", A, "_vs_", B, "_regression"))
   }, mode()) })
 
@@ -2606,9 +2612,12 @@ server <- function(input, output, session) {
                               else grey(paste0(n_lab(s1), " · ", n_lab(s2)))),
                 font = list(size = 14), x = 0, xanchor = "left", y = if (nw) 1 else 0.98, yanchor = "top")
     if (nw) ttl <- c(ttl, list(xref = "container", yref = "container", pad = list(l = 10, t = 44)))
+    # the rotated y title ran taller than a phone's plot area, into the title
+    ytl <- if (nw) list(text = wrap_plotly_label(axis_title(A, unit), 30)$text, font = list(size = 13))
+           else axis_title(A, unit)
     p2 <- p2 |>
       layout(hovermode = "x unified",
-             yaxis = list(title = axis_title(A, unit)),
+             yaxis = list(title = ytl, automargin = nw),
              xaxis = list(title = "", type = "date", showspikes = TRUE, spikemode = "across",
                           spikethickness = 1, spikecolor = "#9aa7b0", spikedash = "dot"),
              legend = list(orientation = "h", y = -0.22, x = 0),
