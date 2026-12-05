@@ -75,11 +75,24 @@
   RELEASE-2026 value changed. The unit-label rewrite counts are unchanged;
   only the target-label source counts grew. No PR was opened for it, so it
   never had exact-head checks.
-- Review-branch verdict: rebuild first. The 2026-12-05 week-1 run replaces
-  the candidate; open that branch's PR, let its checks run, then merge. A
-  `git merge-tree` of this branch with `1c56a94` had no conflicts and all
-  eight manifest checksums matched the merged files, so the two PRs merge in
-  either order. Keep #30 open: `post-deploy.yml` closes it once `main`
+- Refresh loop break found on this PR (run 47459299802): `build_candidate`
+  failed in `scripts/write_manifest.R` with "Runtime dependency-name drift
+  ... Added: watcher". `setup-r` lists a moving CRAN mirror beside the dated
+  snapshot in `RSPM`, and its package cache had expired, so pak took the
+  newest shiny from the mirror: 1.14.0 on 2026-11-07 (103 names, passed) and
+  1.15.0 now, which imports `watcher`. The app's direct package references
+  are the same 22 as `main`'s. Fixed with the suite's approved change (as in
+  Small Mammal #102 and Ground Beetle #29): every `setup-r` step now sets
+  `cran:` to the same dated snapshot, and every dependency cache key is
+  rolled. No package is pinned for it. `main` still has the moving mirror, so
+  the 2026-12-05 scheduled build fails the same way unless this reaches
+  `main` before 13:17 UTC; otherwise a person dispatches a full refresh
+  (`skip_download` false) once it is on `main`.
+- Review-branch verdict: rebuild first. The next full refresh with the fix
+  replaces the candidate; open that branch's PR, let its checks run, then
+  merge. A `git merge-tree` of this branch with `1c56a94` had no conflicts and
+  all eight manifest checksums matched the merged files, so the two PRs merge
+  in either order. Keep #30 open: `post-deploy.yml` closes it once `main`
   contains the branch.
 - Release pin "none" is intended (the deferral in `docs/project-status.md`).
 - Not changed, reported for brooke: (1) NEON change log 116804 (issue #29)
@@ -92,9 +105,11 @@
   conductance values under 5% of their site median pass the 0.5 µS/cm floor
   (12 field, 3 lab), for example ARIK field 0.60 (2016-09-06) and 3.20
   (2024-07-09) against a site median of 504.5.
-- Nothing was merged, dispatched or deployed. **Next action:** review and
-  merge the polish PR and the 2026-12-05 refresh PR (either order), then
-  confirm the live receipt and the Search, Predictor and phone views.
+- Nothing was merged, dispatched or deployed. **Next action:** land the
+  snapshot-only `cran:` change on `main` (this PR, or that one commit on its
+  own) before the 2026-12-05 13:17 UTC run, or dispatch a full refresh after
+  it lands; then merge this PR and the refresh PR (either order) and confirm
+  the live receipt and the Search, Predictor and phone views.
 
 ## 2026-08-05 MST - manifest-producer bslib drift closure / [Codex]
 

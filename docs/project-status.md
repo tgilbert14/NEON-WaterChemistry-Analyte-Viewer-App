@@ -19,7 +19,7 @@ As of: 2026-12-04 · Version: `main` @ `ff58473` (2026-10-28) · Stage: live; th
 | NEON product | `DP1.20093.001` · `RELEASE-2026` (DOI https://doi.org/10.48443/7b2c-ga32) for 2012-01-31 to 2024-12-18, plus `PROVISIONAL` from 2025-01-06 | the bundle's `built$neon_releases` |
 | Data through | main: 2026-10-07 (bundle built 2026-10-26, merged in PR #26 on 2026-10-28). Review candidate: 2026-10-21 | the landing view's "Data through" line |
 | Review branch | `automation/water-chemistry-data-refresh` @ `1c56a94` from scheduled run 42376648119 (2026-11-07): ahead 1, behind 0; bundle, search index, codebook and manifest; +768 provisional rows, none removed; issue #30. No PR was opened, so it has had no exact-head checks | `gh api repos/tgilbert14/NEON-WaterChemistry-Analyte-Viewer-App/compare/main...automation/water-chemistry-data-refresh` |
-| Last executed refresh | scheduled run 42376648119 (2026-11-07, week 1) published the candidate; the runs of 11-14, 11-21 and 11-28 skipped at the calendar gate. The next week-1 run is 2026-12-05 and replaces the candidate | TG-Data-Apps `node .claude/scripts/neon-suite-probe.mjs --app water-chem` |
+| Last executed refresh | scheduled run 42376648119 (2026-11-07, week 1) published the candidate; the runs of 11-14, 11-21 and 11-28 skipped at the calendar gate. The next week-1 run is 2026-12-05; it replaces the candidate only if the snapshot-only `cran:` setting is on `main` by then (see Now) | TG-Data-Apps `node .claude/scripts/neon-suite-probe.mjs --app water-chem` |
 | 60-day schedule cutoff | 2026-12-27 from the main head commit (2026-10-28); any merge to `main` resets it | the probe |
 | Suite lint | 1 red, 0 yellow on `main` and on the polish branch, 2026-12-04: L16, `docs/neonize-playbook.md` is missing until PR #24 merges | TG-Data-Apps `node .claude/scripts/neon-suite-lint.mjs --app water-chem --worktree` |
 | Open PRs | #31, the December polish PR (draft); #24 (playbook pointer, independent of it) | `gh pr list --repo tgilbert14/NEON-WaterChemistry-Analyte-Viewer-App` |
@@ -27,7 +27,8 @@ As of: 2026-12-04 · Version: `main` @ `ff58473` (2026-10-28) · Stage: live; th
 
 ## Now (P1: blocks a ship, a refresh, a demo or a user)
 
-- [ ] Let the 2026-12-05 week-1 run rebuild the review branch, open its PR, wait for the exact-head checks and merge it. It and the polish PR merge in either order: a test merge of the polish branch with the current candidate `1c56a94` had no conflicts and all eight manifest checksums matched the merged files; let CI rerun on whichever merges second · owner Tim · evidence: issue #30, PR #31
+- [ ] Land the snapshot-only `cran:` setting on every `setup-r` step on `main` (PR #31, or that commit alone). Without it the build fails closed in `scripts/write_manifest.R` ("Added: watcher": `setup-r`'s moving CRAN mirror serves shiny 1.15.0 to a fresh install), so the 2026-12-05 13:17 UTC run publishes nothing; if the fix lands after that, dispatch a full refresh (`skip_download` false) · owner Tim · evidence: PR #31 refresh run 47459299802
+- [ ] Let the next full refresh rebuild the review branch, open its PR, wait for the exact-head checks and merge it. It and the polish PR merge in either order: a test merge of the polish branch with the current candidate `1c56a94` had no conflicts and all eight manifest checksums matched the merged files; let CI rerun on whichever merges second · owner Tim · evidence: issue #30, PR #31
 - [ ] Disposition NEON change log 116804 in `config/neon-product-watch.json` (58% of the bundle's Br, Cl and F rows fall in its window) · owner brooke, then Tim · evidence: issue #29
 
 ## Next (P2: real, not urgent)
