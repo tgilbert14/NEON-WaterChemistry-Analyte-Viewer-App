@@ -621,8 +621,10 @@ theme_neon <- function(base = 13) {
       legend.position = "bottom")
 }
 
-# `big = TRUE` (narrow / phone viewport) bumps font so chart text is legible on a phone
-plotly_theme <- function(p, mode = "light", big = FALSE) {
+# `big = TRUE` (narrow / phone viewport) bumps font so chart text is legible on a phone.
+# `title_width`: characters a ggplot title may run on desktop before it wraps
+# (a half-width card fits fewer than the default)
+plotly_theme <- function(p, mode = "light", big = FALSE, title_width = 70) {
   dark <- identical(mode, "dark")
   bg <- if (dark) COL$bg_d else COL$bg_l
   fg <- if (dark) COL$fg_d else COL$fg_l
@@ -639,7 +641,7 @@ plotly_theme <- function(p, mode = "light", big = FALSE) {
     hoverlabel = hl,
     xaxis = list(gridcolor = grid, zerolinecolor = grid),
     yaxis = list(gridcolor = grid, zerolinecolor = grid))
-  fit_gg_labels(p, big)
+  fit_gg_labels(p, big, title_width)
 }
 
 # Break a plotly label into lines of at most `width` characters: whole " · "
@@ -657,7 +659,7 @@ wrap_plotly_label <- function(s, width) {
   for (sg in strsplit(core, " · ", fixed = TRUE)[[1]]) {
     k <- length(out)
     if (k && nchar(out[k]) + 3L + nchar(sg) <= width) out[k] <- paste(out[k], sg, sep = " · ")
-    else out <- c(out, strwrap(sg, width))
+    else out <- c(out, strwrap(sg, width + 1L))   # strwrap keeps lines shorter than its width
   }
   txt <- paste(out, collapse = "<br>")
   list(text = if (bold) paste0("<b>", txt, "</b>") else txt, lines = length(out))
@@ -666,26 +668,27 @@ wrap_plotly_label <- function(s, width) {
 # ggplotly copies the ggplot title and axis titles into a built layout at their
 # print size, and plotly never wraps text: a long title ran off its card (the
 # climatology "n = ..." was cut even on desktop) and long titles, axis titles
-# and analyte labels ran off a phone. Anchor the title to the whole figure,
-# size it for a card, wrap what is too long (more of it on a phone), and give
-# each added line room in the margin. plot_ly charts keep their titles in
-# layout attributes, not here, and are left alone.
-fit_gg_labels <- function(p, big = FALSE) {
+# and analyte labels ran off a phone. Size the title for a card, wrap what is
+# too long (more of it on a phone, where the title also moves to the figure's
+# left edge so it gets the full width), and give each added line room in the
+# margin. On desktop the title stays over the plot area, clear of a long
+# rotated y-axis title. plot_ly charts keep their titles in layout attributes,
+# not here, and are left alone.
+fit_gg_labels <- function(p, big = FALSE, title_width = 70) {
   L <- p$x$layout
   if (is.null(L) || is.null(L$margin)) return(p)
   m <- L$margin
   ttl <- L$title$text
   if (is.character(ttl) && length(ttl) == 1L && nzchar(trimws(ttl))) {
     size <- min(L$title$font$size %||% 17, if (big) 15 else 17)
-    w <- wrap_plotly_label(ttl, if (big) 34 else 70)
+    w <- wrap_plotly_label(ttl, if (big) 34 else title_width)
     p$x$layout$title$text <- w$text
     p$x$layout$title$font$size <- size
-    p$x$layout$title$xref <- "container"
-    p$x$layout$title$x <- 0
-    p$x$layout$title$xanchor <- "left"
-    p$x$layout$title$pad <- list(l = 10)
     if (big) {
       # touch screens show the modebar all the time: start the title below it
+      p$x$layout$title$xref <- "container"
+      p$x$layout$title$x <- 0
+      p$x$layout$title$xanchor <- "left"
       p$x$layout$title$yref <- "container"
       p$x$layout$title$y <- 1
       p$x$layout$title$yanchor <- "top"

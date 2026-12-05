@@ -2069,7 +2069,7 @@ server <- function(input, output, session) {
            title = paste0(analyte_display(B), " vs ", analyte_display(A)), subtitle = sub) +
       theme_neon()
     # on a phone the x-axis title wraps to two lines: drop the legend below it
-    ggplotly(pp, tooltip = "text") |> layout(legend = list(orientation = "h", y = if (narrow()) -0.32 else -0.2)) |>
+    ggplotly(pp, tooltip = "text") |> layout(legend = list(orientation = "h", y = if (narrow()) -0.36 else -0.25)) |>
       plotly_theme(mode(), narrow()) |> plotly_clean(paste0(input$site, "_", A, "_vs_", B, "_regression"))
   }, mode()) })
 
@@ -2196,7 +2196,9 @@ server <- function(input, output, session) {
            title = paste0("Monthly climatology · ", analyte_display(main_a()),
                           " · n = ", n_all, if (k_bdl > 0) paste0(" (", k_bdl, " below DL)") else "")) +
       theme_neon()
-    ggplotly(pp, tooltip = "text") |> plotly_theme(mode(), narrow()) |> plotly_clean(paste0(input$site, "_climatology"))
+    # half-width card: wrap the title (its n disclosure) sooner than the default
+    ggplotly(pp, tooltip = "text") |> plotly_theme(mode(), narrow(), title_width = 56) |>
+      plotly_clean(paste0(input$site, "_climatology"))
   }, mode()) })
 
   output$stl <- renderPlotly({ safe_plotly({
@@ -2595,18 +2597,23 @@ server <- function(input, output, session) {
             hovertemplate = ~paste0("<b>", siteLab, "</b><br>%{x|%b %d, %Y}<br>%{y:.4g} ", pretty_unit(unit, A),
                                     ifelse(bdl, " (below DL)", ""), "<extra></extra>"))
     p2 <- nd_rug(p2, nd, rug_y(df$value), who = nd$site)
+    # on a phone the modebar is always shown and the two counts do not fit on
+    # one line: start the title below the modebar and give each count a line
+    nw <- isTRUE(narrow())
+    grey <- function(s) paste0("<span style='font-size:11.5px;color:#9aa4ad'>", htmltools::htmlEscape(s), "</span>")
+    ttl <- list(text = paste0(analyte_display(A), " · two sites<br>",
+                              if (nw) paste0(grey(n_lab(s1)), "<br>", grey(n_lab(s2)))
+                              else grey(paste0(n_lab(s1), " · ", n_lab(s2)))),
+                font = list(size = 14), x = 0, xanchor = "left", y = if (nw) 1 else 0.98, yanchor = "top")
+    if (nw) ttl <- c(ttl, list(xref = "container", yref = "container", pad = list(l = 10, t = 44)))
     p2 <- p2 |>
       layout(hovermode = "x unified",
              yaxis = list(title = axis_title(A, unit)),
              xaxis = list(title = "", type = "date", showspikes = TRUE, spikemode = "across",
                           spikethickness = 1, spikecolor = "#9aa7b0", spikedash = "dot"),
-             legend = list(orientation = "h", y = -0.22, x = 0), margin = list(t = 64, b = 74),
-             title = list(text = paste0(analyte_display(A), " · two sites",
-                                        "<br><span style='font-size:11.5px;color:#9aa4ad'>",
-                                        htmltools::htmlEscape(n_lab(s1)), " · ",
-                                        htmltools::htmlEscape(n_lab(s2)), "</span>"),
-                          font = list(size = 14),
-                          x = 0, xanchor = "left", y = 0.98, yanchor = "top"))
+             legend = list(orientation = "h", y = -0.22, x = 0),
+             margin = list(t = if (nw) 44 + 3 * 18 + 8 else 64, b = 74),
+             title = ttl)
     p2 <- add_time_context(p2, A, min(dall$collectDate), max(dall$collectDate), D$built)
     p2 |> plotly_theme(mode(), narrow()) |> plotly_clean(paste0(s1, "_vs_", s2, "_", A))
   }, mode()) })
