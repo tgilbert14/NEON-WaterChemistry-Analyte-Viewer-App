@@ -213,10 +213,14 @@ for (s in SITES) {
     n_blank_like <- n_blank_like + water_blank_like_rows(ad)
     if (!is.null(ad) && nrow(ad)) {
       if (!"laboratoryName" %in% names(ad)) ad$laboratoryName <- NA_character_
+      # the sampling location (effort audit D3: splits a lake's inlet and
+      # outlet samples from the buoy's before 2018)
+      if (!"namedLocation" %in% names(ad)) ad$namedLocation <- NA_character_
       analyte_acc[[length(analyte_acc)+1]] <- ad %>%
         transmute(site = siteID, collectDate, analyte,
                   analyteConcentration, analyteUnits,
                   laboratoryName = as.character(laboratoryName),
+                  namedLocation = as.character(namedLocation),
                   release = if ("release" %in% names(ad))
                     as.character(ad$release) else month_release,
                   belowDetectionQF  = as.character(belowDetectionQF),   # keep raw "ND"/"BDL"
@@ -227,6 +231,14 @@ for (s in SITES) {
       fr <- pd[, keep, drop = FALSE]; names(fr)[names(fr) == "siteID"] <- "site"
       fr$release <- if ("release" %in% names(pd)) as.character(pd$release) else
         rep(month_release, nrow(fr))
+      # Effort audit D3: the sampling location, and the visits NEON could not
+      # sample (samplingImpractical other than "OK"; build_swc_bundle.R keeps
+      # them in built$sampling_impractical). Always present, NA when absent, so
+      # the replay (water_refresh_review.R) rebuilds the same bundle.
+      fr$namedLocation <- if ("namedLocation" %in% names(pd))
+        as.character(pd$namedLocation) else rep(NA_character_, nrow(fr))
+      fr$samplingImpractical <- if ("samplingImpractical" %in% names(pd))
+        as.character(pd$samplingImpractical) else rep(NA_character_, nrow(fr))
       field_acc[[length(field_acc)+1]] <- fr
     }
     if (k %% 25 == 0) logmsg("  ... %d / %d site-months processed", k, total_sm)

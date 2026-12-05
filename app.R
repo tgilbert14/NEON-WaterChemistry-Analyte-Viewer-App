@@ -187,6 +187,19 @@ D$analyte_meta <- D$analyte_meta |>
 # (3) per-analyte below-detection fraction, for the correlation down-weighting +
 #     the clickable censoring note (Br 57%, Mn/Fe/F ~34-39% below DL).
 CENSOR_MAP <- setNames(D$analyte_meta$pct_below, D$analyte_meta$analyte)
+# Sampling effort per site and year, for "How this site was sampled": dates with
+# an external-lab (grab) sample, the calendar months they cover, and the most
+# dates in any one month (flow-event and snowmelt sampling bunch up). Counted on
+# every bundled row, gated or not: effort is about visits, not values.
+SITE_EFFORT <- D$swc_long |>
+  dplyr::filter(source == "External Lab") |>
+  dplyr::distinct(site, collectDate) |>
+  dplyr::mutate(year = as.integer(format(collectDate, "%Y")),
+                month = as.integer(format(collectDate, "%m"))) |>
+  dplyr::group_by(site, year) |>
+  dplyr::summarise(dates = dplyr::n(), months = dplyr::n_distinct(month),
+                   busiest = max(tabulate(month, nbins = 12L)), .groups = "drop") |>
+  dplyr::arrange(site, year)
 
 ## ---- Search-the-network index (small, precomputed, loaded once) -----------
 # data/search_index.rds is built by scripts/build_search_index.R from the SAME
@@ -196,6 +209,10 @@ CENSOR_MAP <- setNames(D$analyte_meta$pct_below, D$analyte_meta$analyte)
 # the Search tab degrades gracefully to an empty catalogue.
 SEARCH_IDX <- tryCatch(readRDS("data/search_index.rds"), error = function(e) NULL)
 SEARCH_PS  <- if (!is.null(SEARCH_IDX)) SEARCH_IDX$per_site else NULL
+# TRUE when the index carries the month-balanced median (effort audit 2026-12,
+# D4); an index built before it falls back to the plain sample median, and the
+# Search wording says which one it shows.
+SEARCH_MB  <- !is.null(SEARCH_PS) && "median_mb" %in% names(SEARCH_PS)
 # analyte picker choices, labelled with the display name + unit, ordered by data volume
 SEARCH_ANALYTE_CHO <- if (!is.null(SEARCH_IDX)) {
   a <- SEARCH_IDX$analytes
@@ -757,8 +774,12 @@ INFO <- list(
      but two lines close together on independent axes do <i>not</i> by themselves imply correlation
      (use the Relationship tab to test that). Open markers are samples below the detection limit that
      carry a reported value. Ticks along the bottom are below-detection samples NEON reported without a
-     value; they count in every n and are never drawn as a value. A dashed line marks the July 2019 lab
-     method change for the nutrients it affected.
+     value; they count in every n and are never drawn as a value. A dashed line marks a method,
+     detection-limit or site change (the July 2019 nutrient method change, the November 2023 iron,
+     manganese and TSS change, the January 2022 Sycamore Creek reach move), and a light band marks a
+     sampling gap or NEON's bromide, chloride and fluoride high-reading window; hover a label for NEON's
+     note. No line is drawn across a gap. <b>How this site was sampled</b>, under each chart, lists
+     every note with its source.
      Source: NEON DP1.20093.001 (external lab and field probe).")),
   relationship = list("How the regression works", HTML(
     "An ordinary least-squares line fit to date-paired samples. <b>R²</b> is the share of variance in the
@@ -777,7 +798,10 @@ INFO <- list(
      error). When both series are autocorrelated in the same direction, it uses the effective sample
      size n × (1 − r<sub>x</sub>r<sub>y</sub>) / (1 + r<sub>x</sub>r<sub>y</sub>), with r<sub>x</sub>
      and r<sub>y</sub> the lag-1 autocorrelations. The field and lab measurement of the same quantity
-     (specific conductance, dissolved oxygen) is left out of the screen.")),
+     (specific conductance, dissolved oxygen) is left out of the screen. A pair whose paired samples fall
+     on both sides of a method, detection-limit or site change is also greyed and named: a step in both
+     series at the change makes a correlation of its own (at Walker Branch, nitrite and ammonium give
+     ρ 0.57 across the July 2019 method change, 0.00 before it and 0.09 after).")),
   seasonal = list("How the seasonal view works", HTML(
     "The main analyte is aggregated to monthly means of the measured series, then split by STL
      (Seasonal-Trend decomposition using Loess) into a smooth <b>trend</b>, a repeating <b>seasonal</b>
@@ -834,7 +858,7 @@ GLOSSARY <- list(
     <b>Partly below detection</b> means some replicates of a sample were below the limit; the value is the
     mean of the detected replicates. In July 2019 NEON's lab changed methods for several nutrients and
     lowered their detection limits (change log 37505), so a long record can mix two detection regimes; a
-    dashed line marks the change. When a large share of samples are below detection, a correlation is
+    dashed line marks the change, and a correlation across it is greyed. When a large share of samples are below detection, a correlation is
     dominated by detection-limit <b>ties</b>, not chemistry, so we <b>grey out</b> any pair whose matched
     samples here are 25% or more below detection and treat it as <b>exploratory only</b> (Helsel 2012,
     <i>Statistics for Censored Environmental Data</i>).")
@@ -1130,9 +1154,9 @@ ui <- page_fillable(
                      selected = DEF_A[1], width = "100%")),
     div(class = "splash-map-wrap",
       withSpinner(leafletOutput("map", height = 540), type = 8, color = "#0E7C9B", hide.ui = TRUE)),
-    # name both cases draw_site_markers() greys out: no value, or mostly below DL
-    div(class = "splash-map-hint", bs_icon("palette"),
-        " Darker = higher median · grey = not measured here, or mostly below the detection limit."),
+    # name both cases draw_site_markers() greys out: no value, or mostly below DL,
+    # and say how the median is taken (output$map_hint)
+    div(class = "splash-map-hint", bs_icon("palette"), " ", textOutput("map_hint", inline = TRUE)),
 
     # BY-NAME PANEL (the by-name path) — site + date window + an Explore button.
     div(class = "select-panel",
@@ -1260,7 +1284,8 @@ ui <- page_fillable(
           withSpinner(plotlyOutput("ts", height = 440), type = 8, color = "#0E7C9B", hide.ui = TRUE)),
         card_footer(class = "scope-note",
           span(textOutput("ts_footer", inline = TRUE)), " · ",
-          actionLink("goto_seasonal", "see its seasonal pattern →", class = "info-link")))
+          actionLink("goto_seasonal", "see its seasonal pattern →", class = "info-link"), " · ",
+          actionLink("hs_compare", "How this site was sampled", class = "info-link")))
     ),
     nav_panel(
       "Relationship", icon = bs_icon("rulers"),
@@ -1273,7 +1298,8 @@ ui <- page_fillable(
         card(card_header("Fit statistics"),
           uiOutput("reg_stats"),
           card_footer(class = "scope-note",
-            "OLS on date-paired samples. Correlation ≠ causation; repeated-measures p-values are optimistic.")))
+            "OLS on date-paired samples; correlation is not causation, and repeated-measures p-values are optimistic. ",
+            actionLink("hs_rel", "How this site was sampled", class = "info-link"))))
     ),
     nav_panel(
       "Correlations", icon = bs_icon("bar-chart-steps"),
@@ -1297,9 +1323,11 @@ ui <- page_fillable(
               withSpinner(DTOutput("cor_table"), type = 8, color = "#0E7C9B", hide.ui = TRUE))),
         card_footer(class = "scope-note", HTML(
           "Top 18 shown above (open <b>Show all analytes</b> for the full table). <b style='color:#0E7C9B'>Teal</b> = reliable,
-           <b style='color:#9aa0a6'>grey</b> = under 8 paired samples or 25% or more below detection. Computed on
+           <b style='color:#9aa0a6'>grey</b> = under 8 paired samples, 25% or more below detection, or paired samples on both sides
+           of a method, detection-limit or site change (the full table names it). Computed on
            co-sampled dates only; screening many analytes at once inflates chance findings, so treat them as hypothesis-generating,
-           not confirmatory. Tick <b>Adjusted p</b> to add Benjamini-Hochberg false-discovery q and an effective-n p-value to the full table.")))
+           not confirmatory. Tick <b>Adjusted p</b> to add Benjamini-Hochberg false-discovery q and an effective-n p-value to the full table. "),
+          actionLink("hs_cor", "How this site was sampled", class = "info-link")))
     ),
     nav_panel(
       "Seasonal pattern", icon = bs_icon("calendar3"),
@@ -1312,7 +1340,8 @@ ui <- page_fillable(
           card_header("Seasonal-trend decomposition (STL)"),
           withSpinner(plotlyOutput("stl", height = 430), type = 8, color = "#0E7C9B", hide.ui = TRUE),
           card_footer(class = "scope-note",
-            "Descriptive of the real monthly record, not a calibrated forecast. Needs ≥ 24 months.")))
+            "Descriptive of the real monthly record, not a calibrated forecast; needs at least 24 months. ",
+            actionLink("hs_seasonal", "How this site was sampled", class = "info-link"))))
     ),
     nav_panel(
       "Predictor", icon = bs_icon("cpu"),
@@ -1324,7 +1353,8 @@ ui <- page_fillable(
           uiOutput("pred_out"),
           withSpinner(plotlyOutput("pred_ctx", height = 240), type = 8, color = "#0E7C9B", hide.ui = TRUE),
           card_footer(class = "scope-note",
-            "glm on the 3 best-correlated analytes; cross-validated RMSE shown. Interpolation aid, not a sensor.")))
+            "glm on the 3 best-correlated analytes, with cross-validated RMSE; an interpolation aid, not a sensor. ",
+            actionLink("hs_pred", "How this site was sampled", class = "info-link"))))
     ),
     nav_panel(
       "Two sites", icon = bs_icon("signpost-split"),
@@ -1336,7 +1366,8 @@ ui <- page_fillable(
               selectizeInput("site_b", NULL, choices = SITE_CHO, selected = DEF_SITE_B, width = "240px")))),
         uiOutput("two_sites_note"),
         withSpinner(plotlyOutput("two_sites", height = 480), type = 8, color = "#0E7C9B", hide.ui = TRUE),
-        card_footer(class = "scope-note", "The main analyte at the selected site vs a second site, over the same date window."))
+        card_footer(class = "scope-note", "The main analyte at the selected site vs a second site, over the same date window. ",
+          actionLink("hs_two", "How this site was sampled", class = "info-link")))
     ),
     nav_panel(
       "Search", value = "search", icon = bs_icon("search"),
@@ -1348,7 +1379,10 @@ ui <- page_fillable(
             selected = "threshold"))),
         tags$p(class = "scope-note", style = "margin:.2rem 0 .8rem",
           "Find sites by their water chemistry across the whole network, then jump to one. ",
-          "Values are each site's median over its bundled record, with implausible extremes excluded. ",
+          if (SEARCH_MB) paste0(
+            "Each value is a site's median over its bundled record with each calendar month weighted equally, ",
+            "because NEON times about half of stream samples to flow events; implausible extremes are excluded. ")
+          else "Each value is a site's median over its bundled record; implausible extremes are excluded. ",
           "Below-detection samples count at their reported detection-limit value, and their share is shown."),
 
         # ---- the query controls -------------------------------------------
@@ -1379,11 +1413,14 @@ ui <- page_fillable(
               textOutput("search_summary", inline = TRUE))),
 
         uiOutput("search_empty"),
+        uiOutput("search_note"),
         div(style = "overflow-x:auto; width:100%",
             DTOutput("search_table", width = "100%")),
         card_footer(class = "scope-note",
           "Click a site code, or its ", tags$b("Go to site"), " button, to load it from the bundle and open it on the map. ",
-          "n = plausibility-gated samples at that site; below-DL = share reported below the analytical detection limit. ",
+          if (SEARCH_MB) "Median = the median of the 12 monthly medians, each calendar month weighted equally; hover it for the plain sample median. "
+          else "Median = the site's sample median. ",
+          "n = plausibility-gated samples at that site (for the nutrients, from 2019-07-01 on); below-DL = share reported below the analytical detection limit. ",
           "Rows 25% or more below detection are greyed; over half, the median is not shown."))
     ),
     nav_panel(
@@ -1673,7 +1710,7 @@ server <- function(input, output, session) {
     # collectDate is kept (non-numeric, never screened) to align bdl_site rows
     correlation_table(wide_site() |> select(-dplyr::any_of("site")),
                       main_a(), method = "pearson", min_n = 8, censor_map = CENSOR_MAP,
-                      bdl_site = bdl_site())
+                      bdl_site = bdl_site(), site = input$site)
   }) |> bindCache(input$site, main_a(), dates_d())
 
   preset_match <- reactive({
@@ -1703,8 +1740,8 @@ server <- function(input, output, session) {
         tags$span(class = "cb-site-code", paste0(" (", input$site, ")"))),
       div(class = "cb-armed", bs_icon("crosshair"), " ", textOutput("armed_top", inline = TRUE)),
       tags$span(class = "cb-through", data_through_txt()),
-      # a NEON change-log note covers this site: one chip, opening the site card
-      if (any(neon_notes_for(input$site)$scope == "site"))
+      # a NEON note names this site: one chip, opening "How this site was sampled"
+      if (any(sampling_notes_for(input$site)$site != "all"))
         actionLink("cb_note", tagList(bs_icon("journal-text"), "NEON note"), class = "cb-note",
                    title = "NEON logged a change that affects this site's record",
                    `aria-label` = "NEON note about this site's record"),
@@ -1718,7 +1755,16 @@ server <- function(input, output, session) {
       # clickable QC marker, only when this site/analyte owns an excluded extreme
       uiOutput("qc_chip_band", inline = TRUE))
   })
-  observeEvent(input$cb_note, showModal(site_info_modal(input$site)))
+  # "How this site was sampled": one modal, reached from the footer of every
+  # chart that depends on when and how the site was sampled, from the context
+  # band's NEON-note chip, and from the About-this-site card (hs_site carries
+  # that card's site code).
+  for (hs_id in c("cb_note", "hs_compare", "hs_rel", "hs_cor", "hs_seasonal", "hs_pred", "hs_two"))
+    local({ id <- hs_id; observeEvent(input[[id]], showModal(sampling_modal(input$site))) })
+  observeEvent(input$hs_site, {
+    s <- input$hs_site
+    if (!is.null(s) && length(s) == 1 && s %in% D$sites_meta$site) showModal(sampling_modal(s))
+  })
 
   # Overview scope line: THIS site's record (from sites_meta), then the network
   # total, so the per-site and network counts are never conflated.
@@ -1878,7 +1924,10 @@ server <- function(input, output, session) {
     po <- p[order(p$collectDate), , drop = FALSE]
     ci <- spearman_ci(r, n, effective_n(n, lag1_acf(po$x), lag1_acf(po$y)), min_n = 8)
     sm <- D$sites_meta[D$sites_meta$site == input$site, ]
-    r_theme <- if (is.na(r)) "secondary" else if (abs(r) >= 0.7) "success" else if (abs(r) >= 0.4) "warning" else "secondary"
+    # paired samples on both sides of a method, detection-limit or site change:
+    # the rho is greyed and the change named, as in the correlation screen
+    eras <- if (!is.na(r)) era_breaks_crossed(input$site, c(A, B), p$collectDate) else character(0)
+    r_theme <- if (is.na(r) || length(eras)) "secondary" else if (abs(r) >= 0.7) "success" else if (abs(r) >= 0.4) "warning" else "secondary"
     layout_columns(
       col_widths = breakpoints(xs = 6, lg = 3), fill = FALSE,
       # bslib collapses every grid to one column under 576px (!important);
@@ -1905,7 +1954,10 @@ server <- function(input, output, session) {
                           tags$div(class = "small",
                             sprintf("%.0f%% of pairs below detection ", 100 * pc$share),
                             tags$span(onclick = "event.stopPropagation()",
-                                      help_pop("censor", "Below-detection handling"))) }),
+                                      help_pop("censor", "Below-detection handling"))) },
+                      if (length(eras)) tags$div(class = "small",
+                        paste0(toupper(substr(era_span_text(eras), 1, 1)),
+                               substring(era_span_text(eras), 2)))),
                     theme = r_theme)),
       value_box("Field site", input$site, sm$siteName %||% input$site, theme = "dark")
     )
@@ -1974,10 +2026,18 @@ server <- function(input, output, session) {
     # one card per date (both analytes on it); NA-valued non-detects become the rug
     df$card <- pin_cards_by_date(input$site, df, df$collectDate)
     nd <- df |> filter(!is.finite(value), belowDetection %in% 1)
+    # on a phone the legend wraps to four lines; above the plot it covered the
+    # top of the data and the change labels, so it goes under the axis there
+    leg <- if (isTRUE(narrow())) {
+      list(orientation = "h", x = 0, y = -0.12, yanchor = "top")
+    } else list(orientation = "h", x = 0, y = 1.1)
 
     if (identical(input$ts_mode, "dual")) {
-      dA <- df |> filter(analyte == A, is.finite(value)) |> arrange(collectDate)
-      dB <- df |> filter(analyte == B, is.finite(value)) |> arrange(collectDate)
+      # break_at_gaps: the connecting line stops at a sampling gap (SAMPLING_NOTES)
+      dA <- df |> filter(analyte == A, is.finite(value)) |> arrange(collectDate) |>
+        break_at_gaps(input$site, A)
+      dB <- df |> filter(analyte == B, is.finite(value)) |> arrange(collectDate) |>
+        break_at_gaps(input$site, B)
       sym <- function(d) ifelse(d$belowDetection %in% 1, "circle-open", "circle")
       p <- plot_ly() |>
         add_trace(data = dA, x = ~collectDate, y = ~value, type = "scatter", mode = "markers+lines",
@@ -1990,8 +2050,8 @@ server <- function(input, output, session) {
                   marker = list(color = COL$secondary, size = 7, symbol = sym(dB)), customdata = ~card,
                   hovertemplate = paste0("<b>", analyte_display(B), "</b><br>%{x|%b %d, %Y}<br>%{y:.4g} ",
                                          pretty_unit(unitB, B), "<extra></extra>"))
-      p <- nd_rug(p, nd |> filter(analyte == A), rug_y(dA$value))
-      p <- nd_rug(p, nd |> filter(analyte == B), rug_y(dB$value), yaxis = "y2",
+      p <- nd_rug(p, nd |> filter(analyte == A), rug_y(dA$value[is.finite(dA$value)]))
+      p <- nd_rug(p, nd |> filter(analyte == B), rug_y(dB$value[is.finite(dB$value)]), yaxis = "y2",
                   showlegend = !any(nd$analyte == A))
       p <- p |>
         layout(
@@ -2002,7 +2062,7 @@ server <- function(input, output, session) {
                         tickfont = list(color = COL$main)),
           yaxis2 = list(title = list(text = axis_title(B, unitB), font = list(color = COL$secondary)),
                         tickfont = list(color = COL$secondary), overlaying = "y", side = "right", showgrid = FALSE),
-          legend = list(orientation = "h", x = 0, y = 1.1), margin = list(t = 34, r = 72, b = 40))
+          legend = leg, margin = list(t = 34, r = 72, b = 40))
     } else {
       df2 <- df |> group_by(analyte) |> arrange(collectDate) |>
         mutate(sd_ = sd(value, na.rm = TRUE), mu_ = mean(value, na.rm = TRUE),
@@ -2014,6 +2074,7 @@ server <- function(input, output, session) {
       for (rl in c("Main", "Secondary")) {
         dd <- df2 |> filter(role == rl, is.finite(value))
         if (!nrow(dd)) next
+        dd <- break_at_gaps(dd, input$site, dd$analyte[1], y = "z")
         p <- add_trace(p, data = dd, x = ~collectDate, y = ~z, type = "scatter", mode = "markers+lines",
                        name = dd$disp[1], legendgroup = rl,
                        line = list(color = pal[[rl]], width = 2),
@@ -2033,11 +2094,12 @@ server <- function(input, output, session) {
         hovermode = "x unified",
         yaxis = list(title = "Standardized value (z-score)", zeroline = TRUE),
         xaxis = list(title = "", type = "date"),
-        legend = list(orientation = "h", x = 0, y = 1.1), margin = list(t = 34, b = 40))
+        legend = leg, margin = list(t = 34, b = 40))
     }
-    # 2019 method-change line (for whichever plotted analyte it affects) + provisional band
-    mc_code <- if (A %in% METHOD_CHANGE_2019) A else B
-    p <- add_time_context(p, mc_code, min(df$collectDate), max(df$collectDate), D$built)
+    # method, detection-limit and site changes, sampling gaps and NEON's
+    # provisional months, for this site and both analytes (SAMPLING_NOTES)
+    p <- add_time_context(p, c(A, B), min(df$collectDate), max(df$collectDate), D$built,
+                          site = input$site, narrow = narrow())
     p |> plotly_theme(mode(), narrow()) |> plotly_clean(paste0(input$site, "_", A, "_vs_", B, "_timeseries"))
   }, mode()) })
 
@@ -2105,7 +2167,13 @@ server <- function(input, output, session) {
       { note <- pair_censor_note(pair_censor(), main_a(), sec_a())
         if (!is.null(note)) div(class = "px-2 pb-2 scope-note",
           bs_icon("exclamation-triangle"), paste0(" ", note, " "),
-          help_pop("censor", "Below-detection handling")) }
+          help_pop("censor", "Below-detection handling")) },
+      # paired samples on both sides of a method, detection-limit or site change
+      { eras <- era_breaks_crossed(input$site, c(main_a(), sec_a()), df$collectDate)
+        if (length(eras)) div(class = "px-2 pb-2 scope-note",
+          bs_icon("exclamation-triangle"),
+          paste0(" This pair ", era_span_text(eras),
+                 ", so the fit mixes samples from both sides of it; exploratory only.")) }
     )
   })
 
@@ -2117,21 +2185,25 @@ server <- function(input, output, session) {
     twin <- unname(TWIN[main_a()]) %|na|% ""
     correlation_table(wide_site() |> select(-dplyr::any_of(c("site", twin))),
                       main_a(), method = input$cor_method, min_n = 8, censor_map = CENSOR_MAP,
-                      bdl_site = bdl_site())
+                      bdl_site = bdl_site(), site = input$site)
   }) |> bindCache(input$site, main_a(), input$cor_method, dates_d())
 
   output$cor_lolli <- renderPlotly({ safe_plotly({
     ct <- cor_tbl()
     if (is.null(ct) || !nrow(ct)) return(plotly_message("No co-sampled analytes in this window.", mode()))
     # top 18 by |coef| keeps the labels legible; the full set is in the table below
-    ct <- head(ct, 18) |> mutate(display = factor(display, levels = rev(display)))
+    # teal = reliable and within one era; grey = low n, censored, or spanning a
+    # method, detection-limit or site change (the Predictor still reads `reliable`)
+    ct <- head(ct, 18) |> mutate(display = factor(display, levels = rev(display)),
+                                 shown_ok = reliable & !spans_era)
     pp <- ggplot(ct, aes(x = coef, y = display)) +
       geom_vline(xintercept = 0, color = "rgba(0,0,0,.3)") +
-      geom_segment(aes(x = 0, xend = coef, yend = display, color = reliable), linewidth = .9) +
-      geom_point(aes(color = reliable, text = paste0(display, "<br>", input$cor_method, " = ", signif(coef, 3),
+      geom_segment(aes(x = 0, xend = coef, yend = display, color = shown_ok), linewidth = .9) +
+      geom_point(aes(color = shown_ok, text = paste0(display, "<br>", input$cor_method, " = ", signif(coef, 3),
                      "<br>n = ", n,
                      ifelse(heavy_censor, sprintf("<br>⚠ %.0f%% below detection, exploratory only", 100 * pct_below), ""),
-                     ifelse(!reliable & !heavy_censor, "<br>⚠ low n, interpret with care", ""))), size = 3.2) +
+                     ifelse(n < 8, "<br>⚠ low n, interpret with care", ""),
+                     ifelse(spans_era, paste0("<br>⚠ ", era, ", exploratory only"), ""))), size = 3.2) +
       scale_color_manual(values = c(`TRUE` = COL$main, `FALSE` = "#BBBBBB")) +
       # a phone's narrow plot area fits three ticks without overlap
       scale_x_continuous(limits = c(-1, 1), breaks = if (isTRUE(narrow())) c(-1, 0, 1) else seq(-1, 1, .5)) +
@@ -2157,7 +2229,8 @@ server <- function(input, output, session) {
                             `Spearman ρ [95% CI]` = fmtrho(spearman, rho_lo, rho_hi), `p (ρ)` = fmtp(p_spearman),
                             `Pearson r` = round(pearson, 3),  `p (r)` = fmtp(p_pearson),
                             BDL = fmtbdl(pct_below),
-                            Reading = ifelse(ties, paste0(flag, " †"), flag))
+                            Reading = ifelse(ties, paste0(flag, " †"), flag),
+                            .grey = !reliable | spans_era)   # hidden: greys the row
     # Optional multiple-comparison + autocorrelation columns (review finding #6):
     # BH false-discovery q on the active method's p, and an effective-n-adjusted p
     # where both series' lag-1 ACFs share a sign (a dash where no adjustment applies).
@@ -2167,9 +2240,13 @@ server <- function(input, output, session) {
       show$`p (n_eff)` <- ifelse(is.na(ct$p_eff), "n/a", fmtp(ct$p_eff))
       cap_extra <- " <b>BH q</b> = Benjamini-Hochberg false-discovery-adjusted p across these analytes. <b>p (n_eff)</b> = p re-tested on the effective n, n × (1 − r<sub>x</sub>r<sub>y</sub>) / (1 + r<sub>x</sub>r<sub>y</sub>) from the two lag-1 autocorrelations (shown where they share a sign)."
     }
-    datatable(show, rownames = FALSE, options = list(pageLength = 8, dom = "tip"),
+    j_grey <- which(names(show) == ".grey") - 1L
+    datatable(show, rownames = FALSE,
+              options = list(pageLength = 8, dom = "tip",
+                             columnDefs = list(list(visible = FALSE, targets = j_grey))),
               caption = htmltools::tags$caption(style = "caption-side:top",
-                htmltools::HTML(paste0("Each p-value pairs with the coefficient in the same colour group. † = tied ranks, Spearman p is approximate. Brackets = 95% interval on ρ (Fisher z, on the effective n where the series are autocorrelated). <b>BDL</b> = % below detection; rows 25% or more are exploratory only. The field/lab twin of the main analyte is left out.", cap_extra)))) |>
+                htmltools::HTML(paste0("Each p-value pairs with the coefficient in the same colour group. † = tied ranks, Spearman p is approximate. Brackets = 95% interval on ρ (Fisher z, on the effective n where the series are autocorrelated). <b>BDL</b> = % below detection; rows 25% or more are exploratory only. Greyed rows: under 8 pairs, 25% or more below detection, or paired samples on both sides of a method, detection-limit or site change (<i>spans the …</i>), where a step in both series makes a correlation of its own; set the date window to one side of the change to read each era. The field/lab twin of the main analyte is left out.", cap_extra)))) |>
+      formatStyle(".grey", target = "row", opacity = styleEqual(c(TRUE, FALSE), c("0.55", "1"))) |>
       formatStyle("Reading", target = "cell",
                   backgroundColor = styleEqual(
                     c("strong +", "strong −", "moderate", "strong + †", "strong − †", "moderate †"),
@@ -2218,7 +2295,9 @@ server <- function(input, output, session) {
       filter(!is.na(v)) |> arrange(ym)
     n_all <- nrow(df); k_bdl <- sum(df$belowDetection == 1, na.rm = TRUE)
     mixes_dl <- bdl_mixes_eras(df$collectDate, df$belowDetection)
-    show_mc  <- nrow(df) > 0 && spans_method_change(main_a(), min(df$collectDate), max(df$collectDate))
+    # era breaks (SAMPLING_NOTES) with samples on both sides in this window
+    eras <- era_breaks_crossed(input$site, main_a(),
+                               df$collectDate[is.finite(df$value) | df$belowDetection %in% 1])
     if (nrow(ms) < 24 || as.numeric(diff(range(ms$ym))) < 365 * 2)
       return(plotly_message("Need ≥ 24 months across ≥ 2 years for an STL decomposition.\nWiden the date range.", mode()))
     full <- tibble(ym = seq(min(ms$ym), max(ms$ym), by = "month")) |> left_join(ms, by = "ym")
@@ -2247,7 +2326,7 @@ server <- function(input, output, session) {
       sprintf("%d of %d months real", n_real, n_tot),
       sprintf("%d interpolated before decomposition", n_fill),
       paste0("n = ", n_all, if (k_bdl > 0) paste0(" (", k_bdl, " below DL)") else ""),
-      if (show_mc) "lab method change Jul 2019 (lower detection limits)",
+      if (length(eras)) paste0("spans the ", paste(eras, collapse = ", the ")),
       if (mixes_dl) "trend partly tracks the detection limit"), collapse = " · "),
       if (isTRUE(narrow())) 44 else 92)
     ytitle <- list(text = axis_title(main_a(), df$units[1]))
@@ -2277,7 +2356,8 @@ server <- function(input, output, session) {
              title = list(text = cap$text, font = list(size = 11.5, color = "#9aa4ad"),
                           xref = "container", x = 0, xanchor = "left", pad = list(l = 10, t = if (isTRUE(narrow())) 44 else 16),
                           yref = "container", y = 1, yanchor = "top"))
-    if (nrow(df)) p1 <- add_time_context(p1, main_a(), min(df$collectDate), max(df$collectDate), D$built)
+    if (nrow(df)) p1 <- add_time_context(p1, main_a(), min(df$collectDate), max(df$collectDate), D$built,
+                                         site = input$site, narrow = narrow())
     p1 |> plotly_theme(mode(), narrow()) |> plotly_clean(paste0(input$site, "_STL"))
   }, mode()) })
 
@@ -2423,10 +2503,18 @@ server <- function(input, output, session) {
     if (!nrow(s)) return(0)
     mean(grepl("formatChange|legacyData", s$labFlag), na.rm = TRUE)
   }
-  provenance <- function() sprintf("# NEON Surface Water Chemistry %s | site %s | built %s | data through %s | values are replicate means (n_reps); below_detection = every replicate below the detection limit; partial_below = some replicates below, value is the mean of the detected ones; non-detects reported with a blank concentration carry value NA and below_detection TRUE | implausible_extreme: %s | %.0f%% of rows carry a legacy/formatChange method-standardization flag | %s",
-                                   D$built$product, input$site, substr(D$built$when, 1, 10), D$built$data_through,
-                                   plausibility_rule_text(), 100 * pct_legacy_slice(),
-                                   paste(neon_citation_lines(D$built), collapse = " | "))
+  # The header lines of every CSV export: provenance, then one "# sampling note"
+  # line per SAMPLING_NOTES row dated inside this site's window (the method,
+  # detection-limit and site changes and the gaps an analyst must split at).
+  provenance <- function() {
+    d <- dates_d()
+    c(sprintf("# NEON Surface Water Chemistry %s | site %s | built %s | data through %s | values are replicate means (n_reps); below_detection = every replicate below the detection limit; partial_below = some replicates below, value is the mean of the detected ones; non-detects reported with a blank concentration carry value NA and below_detection TRUE | implausible_extreme: %s | %.0f%% of rows carry a legacy/formatChange method-standardization flag | %s",
+              D$built$product, input$site, substr(D$built$when, 1, 10), D$built$data_through,
+              plausibility_rule_text(), 100 * pct_legacy_slice(),
+              paste(neon_citation_lines(D$built), collapse = " | ")),
+      { nl <- sampling_note_lines(sampling_notes_for(input$site, from = d[1], to = d[2]))
+        if (length(nl)) paste0("# sampling note | ", nl) else character(0) })
+  }
 
   output$dl_long <- downloadHandler(
     filename = function() paste0(fn_base(), "-long.csv"),
@@ -2485,24 +2573,41 @@ server <- function(input, output, session) {
       uA <- D$analyte_meta$units[D$analyte_meta$analyte == A][1]
       uB <- D$analyte_meta$units[D$analyte_meta$analyte == B][1]
       wide <- D$swc_wide |> filter(site == st, collectDate >= d[1], collectDate <= d[2])
+      # the below-detection twin, matched by date: a pair is hollow when either member is below DL
+      bdlw <- D$bdl_wide |> filter(site == st, collectDate >= d[1], collectDate <= d[2])
+      bi <- match(wide$collectDate, bdlw$collectDate)
+      bdl_of <- function(a) if (a %in% names(bdlw)) (suppressWarnings(as.numeric(bdlw[[a]]))[bi] %in% 1) else rep(FALSE, nrow(wide))
       pair <- tibble(collectDate = wide$collectDate,
                      x = suppressWarnings(as.numeric(wide[[A]])),
-                     y = suppressWarnings(as.numeric(wide[[B]]))) |> filter(is.finite(x), is.finite(y))
+                     y = suppressWarnings(as.numeric(wide[[B]])),
+                     bdl = bdl_of(A) | bdl_of(B)) |> filter(is.finite(x), is.finite(y))
       f <- if (nrow(pair) >= 3) fit_lm(pair) else NULL
       rho <- if (nrow(pair) >= 8) suppressWarnings(stats::cor(pair$x, pair$y, method = "spearman")) else NA
       # same interval rule as the summary strip and the correlation screen
       po <- pair[order(pair$collectDate), , drop = FALSE]
       rho_ci <- spearman_ci(rho, nrow(pair), effective_n(nrow(pair), lag1_acf(po$x), lag1_acf(po$y)), min_n = 8)
+      # the same caveats the app puts on these numbers: the censored share of the
+      # pair, and any method, detection-limit or site change its samples straddle
+      sl_pair <- D$swc_long |> filter(site == st, analyte %in% c(A, B), collectDate >= d[1],
+                                      collectDate <= d[2], !implausible)
+      censor_txt <- pair_censor_note(pair_censor_share(sl_pair, A, B), A, B)
+      eras <- era_breaks_crossed(st, c(A, B), pair$collectDate)
+      notes <- sampling_notes_for(st, c(A, B), from = d[1], to = d[2])
 
       grDevices::pdf(file, width = 8.5, height = 11); on.exit(grDevices::dev.off())
       # PDF-safe theme (base pdf() device can't use the web "Inter" font)
       th <- ggplot2::theme_minimal(base_size = 12) +
         ggplot2::theme(plot.title = element_text(face = "bold", size = 15),
                        plot.subtitle = element_text(color = "grey40"),
+                       plot.caption = element_text(color = "grey35", hjust = 0, size = 9),
+                       plot.caption.position = "plot",
                        plot.title.position = "plot",
                        panel.grid.minor = element_blank(), legend.position = "bottom")
+      wrap <- function(x, w) paste(strwrap(x, w), collapse = "\n")
+      caveats <- c(if (length(eras)) paste0("This pair ", era_span_text(eras), ", so rho and the fit mix samples from both sides of it."),
+                   if (!is.null(censor_txt)) paste0(toupper(substr(censor_txt, 1, 1)), substring(censor_txt, 2), "."))
 
-      # Page 1 — cover + headline stats
+      # Page 1: cover + headline stats, with the caveats on the numbers
       lines <- c(
         sprintf("Site: %s (%s · %s)", sm$siteName %||% st, st, sm$domain %||% ""),
         sprintf("Window: %s to %s", d[1], d[2]),
@@ -2512,15 +2617,16 @@ server <- function(input, output, session) {
                                 if (is.finite(rho_ci$lo)) sprintf("   (95%% CI %.2f to %.2f)", rho_ci$lo, rho_ci$hi) else "")
         else "Spearman rho: insufficient data (n < 8)",
         if (!is.null(f)) sprintf("OLS R-squared: %.3f   ·   p %s", f$r2, ifelse(f$p < .001, "< 0.001", paste0("= ", signif(f$p, 2)))) else "OLS: insufficient data",
+        unlist(lapply(caveats, function(x) strwrap(x, 78))),
         sprintf("Source: NEON Surface Water Chemistry %s · data through %s", D$built$product, D$built$data_through))
       cover <- ggplot() + xlim(0, 1) + ylim(0, 1) + theme_void() +
         annotate("text", x = 0.04, y = 0.92, hjust = 0, fontface = "bold", size = 8, color = PG$main,
                  label = "NEON Water Chemistry") +
         annotate("text", x = 0.04, y = 0.85, hjust = 0, size = 6, label = "Site report") +
-        annotate("text", x = 0.04, y = seq(0.72, 0.72 - 0.06 * (length(lines) - 1), by = -0.06),
-                 hjust = 0, size = 4.2, label = lines) +
+        annotate("text", x = 0.04, y = seq(0.74, by = -0.045, length.out = length(lines)),
+                 hjust = 0, size = 3.9, label = lines) +
         # how to cite, and the exclusion rule, wrapped to the page
-        annotate("text", x = 0.04, y = 0.27, hjust = 0, vjust = 1, size = 2.9, color = "grey30",
+        annotate("text", x = 0.04, y = 0.25, hjust = 0, vjust = 1, size = 2.9, color = "grey30",
                  lineheight = 1.05,
                  label = paste(c(strwrap(paste("Cite:", paste(neon_citation_lines(D$built), collapse = " ")), 105),
                                  "",
@@ -2530,38 +2636,114 @@ server <- function(input, output, session) {
                  label = paste0("Generated ", substr(D$built$when, 1, 10), " from a precomputed read-only dataset (no live API)."))
       print(cover)
 
-      # Page 2 — time series (both analytes, faceted, real units); drop implausible extremes
+      # Page 2: how this site was sampled (SITE_EFFORT) and the dated notes for
+      # these two analytes in this window (SAMPLING_NOTES), each with its source
+      eff <- SITE_EFFORT[SITE_EFFORT$site == st & SITE_EFFORT$year >= as.integer(format(d[1], "%Y")) &
+                           SITE_EFFORT$year <= as.integer(format(d[2], "%Y")), , drop = FALSE]
+      txt <- list(); y <- 0.95
+      put <- function(label, size = 3.2, face = "plain", x = 0.04, step = 0.022, color = "grey15") {
+        txt[[length(txt) + 1]] <<- annotate("text", x = x, y = y, hjust = 0, vjust = 1, size = size,
+                                            fontface = face, color = color, label = label)
+      }
+      put("How this site was sampled", size = 6, face = "bold"); y <- y - 0.05
+      for (l in strwrap("NEON collects grab samples 15 to 26 times a year in streams and rivers, 12 on a regular schedule and the rest timed to catch high flows, and about 12 times a year in lakes (NEON DP1.20093.001 design).", 100)) {
+        put(l); y <- y - 0.022 }
+      y <- y - 0.015
+      if (nrow(eff)) {
+        cols <- c(0.04, 0.16, 0.36, 0.56)
+        hdr <- c("Year", "Lab sample dates", "Months sampled", "Most in one month")
+        for (k in 1:4) { x0 <- cols[k]; txt[[length(txt) + 1]] <- annotate("text", x = x0, y = y, hjust = 0, vjust = 1, size = 3.2, fontface = "bold", label = hdr[k]) }
+        y <- y - 0.024
+        for (i in seq_len(nrow(eff))) {
+          vals <- c(eff$year[i], eff$dates[i], eff$months[i], eff$busiest[i])
+          for (k in 1:4) { x0 <- cols[k]; txt[[length(txt) + 1]] <- annotate("text", x = x0, y = y, hjust = 0, vjust = 1, size = 3.2, label = as.character(vals[k])) }
+          y <- y - 0.02
+        }
+        put(sprintf("Counted from this bundle: dates with an external-lab sample. The last year runs to %s.", D$built$data_through), size = 2.8, color = "grey35")
+        y <- y - 0.035
+      }
+      if (nrow(notes)) {
+        put(sprintf("Dated notes for %s and %s in this window", analyte_display(A), analyte_display(B)), size = 4, face = "bold")
+        y <- y - 0.03
+        for (i in seq_len(nrow(notes))) {
+          when <- if (!is.na(notes$end[i]) && notes$end[i] != notes$start[i])
+            paste(format(notes$start[i], "%b %Y"), "to", format(notes$end[i], "%b %Y")) else format(notes$start[i], "%b %Y")
+          ls <- strwrap(paste0(when, " · ", notes$text[i], " (", notes$source_label[i], ")"), 105)
+          if (y - 0.02 * length(ls) < 0.03) { put("More notes: How this site was sampled, in the app.", size = 2.8); break }
+          for (l in ls) { put(l, size = 3); y <- y - 0.02 }
+          y <- y - 0.008
+        }
+      }
+      print(Reduce(`+`, txt, ggplot() + xlim(0, 1) + ylim(0, 1) + theme_void()))
+
+      # Page 3: time series (both analytes, faceted, real units); implausible
+      # extremes dropped; open markers = below the detection limit; dashed lines
+      # and light bands = the SAMPLING_NOTES marks for each analyte; no line
+      # crosses a sampling gap
+      labs_ <- c(axis_title(A, uA), axis_title(B, uB))
       sl <- D$swc_long |> filter(site == st, analyte %in% c(A, B), collectDate >= d[1], collectDate <= d[2], !implausible,
                                  is.finite(value)) |>
-        mutate(lab = factor(ifelse(analyte == A, axis_title(A, uA), axis_title(B, uB)),
-                            levels = c(axis_title(A, uA), axis_title(B, uB))))
-      if (nrow(sl)) print(
-        ggplot(sl, aes(collectDate, value)) +
-          geom_line(aes(color = lab), linewidth = .6) + geom_point(aes(color = lab), size = 1.3) +
-          scale_color_manual(values = setNames(c(PG$main, PG$secondary), levels(sl$lab)), guide = "none") +
+        mutate(lab = factor(ifelse(analyte == A, labs_[1], labs_[2]), levels = labs_),
+               bdl = belowDetection %in% 1)
+      k_nd <- sum(sl_pair$belowDetection %in% 1 & !is.finite(sl_pair$value))
+      if (nrow(sl)) {
+        sl <- dplyr::bind_rows(lapply(split(sl, sl$analyte), function(x) break_at_gaps(x, st, x$analyte[1])))
+        rng <- range(sl$collectDate)
+        mk <- dplyr::bind_rows(lapply(intersect(c(A, B), unique(sl$analyte)), function(a) {
+          m <- time_marks(st, a, rng[1], rng[2])
+          if (nrow(m)) m$lab <- factor(if (a == A) labs_[1] else labs_[2], levels = labs_)
+          m
+        }))
+        g <- ggplot(sl, aes(collectDate, value))
+        if (nrow(mk) && any(mk$type == "band"))
+          g <- g + geom_rect(data = mk[mk$type == "band", ], inherit.aes = FALSE,
+                             aes(xmin = x0, xmax = x1, ymin = -Inf, ymax = Inf), fill = "grey55", alpha = .14) +
+            geom_text(data = mk[mk$type == "band", ], inherit.aes = FALSE,
+                      aes(x = x0, y = -Inf, label = label), hjust = -0.03, vjust = -0.5, size = 2.6, color = "grey30")
+        if (nrow(mk) && any(mk$type == "line"))
+          g <- g + geom_vline(data = mk[mk$type == "line", ], aes(xintercept = x0),
+                              linetype = "dashed", color = "grey40", linewidth = .4) +
+            geom_text(data = mk[mk$type == "line", ], inherit.aes = FALSE,
+                      aes(x = x0, y = Inf, label = label), angle = 90, hjust = 1.05, vjust = -0.45,
+                      size = 2.6, color = "grey30")
+        print(g +
+          geom_line(aes(color = lab), linewidth = .6, na.rm = TRUE) +
+          geom_point(aes(color = lab, shape = bdl), size = 1.5, na.rm = TRUE) +
+          scale_color_manual(values = setNames(c(PG$main, PG$secondary), labs_), guide = "none") +
+          scale_shape_manual(values = c(`FALSE` = 16, `TRUE` = 1),
+                             labels = c(`FALSE` = "measured", `TRUE` = "below detection (reported value)"), name = NULL) +
           facet_wrap(~lab, ncol = 1, scales = "free_y", strip.position = "left") +
-          labs(x = NULL, y = NULL, title = paste0(sm$siteName %||% st, " · analytes through time")) +
+          labs(x = NULL, y = NULL, title = paste0(sm$siteName %||% st, " · analytes through time"),
+               subtitle = if (k_nd > 0) sprintf("%d below-detection samples have no reported value and are not drawn.", k_nd) else NULL,
+               caption = if (nrow(mk)) wrap("Dashed lines: method, detection-limit or site changes. Bands: sampling gaps and NEON's flagged windows. Notes on page 2.", 110) else NULL) +
           th + theme(strip.placement = "outside", strip.text.y.left = element_text(angle = 90)))
+      }
 
-      # Page 3 — regression
+      # Page 4: regression; open markers = either member below the detection limit
       if (!is.null(f)) {
         sub <- sprintf("OLS · R² = %.3f · p %s · n = %d", f$r2,
                        ifelse(f$p < .001, "< 0.001", paste0("= ", signif(f$p, 2))), nrow(pair))
         print(ggplot(pair, aes(x, y)) +
           geom_smooth(method = "lm", formula = y ~ x, se = TRUE, color = PG$main, fill = PG$main, alpha = .15) +
-          geom_point(color = PG$secondary, alpha = .8, size = 2) +
+          geom_point(aes(shape = bdl), color = PG$secondary, alpha = .8, size = 2) +
+          scale_shape_manual(values = c(`FALSE` = 16, `TRUE` = 1),
+                             labels = c(`FALSE` = "both measured", `TRUE` = "either below detection"), name = NULL) +
           labs(x = axis_title(A, uA), y = axis_title(B, uB),
-               title = paste0(analyte_display(B), " vs ", analyte_display(A)), subtitle = sub) + th)
+               title = paste0(analyte_display(B), " vs ", analyte_display(A)), subtitle = sub,
+               caption = if (length(caveats)) wrap(paste(caveats, collapse = " "), 110) else NULL) + th)
       }
 
-      # Page 4 — seasonal climatology of the main analyte; drop implausible extremes
+      # Page 5: seasonal climatology of the main analyte; implausible extremes
+      # dropped; open markers = below the detection limit
       cl <- D$swc_long |> filter(site == st, analyte == A, collectDate >= d[1], collectDate <= d[2], !implausible,
                                  is.finite(value)) |>
-        mutate(month = lubridate::month(collectDate, label = TRUE))
+        mutate(month = lubridate::month(collectDate, label = TRUE), bdl = belowDetection %in% 1)
       if (nrow(cl) >= 6) print(
         ggplot(cl, aes(month, value)) +
           geom_boxplot(outlier.shape = NA, fill = PG$main, alpha = .18, color = PG$main) +
-          geom_jitter(width = .15, height = 0, color = PG$main, alpha = .5, size = 1.4) +
+          geom_jitter(aes(shape = bdl), width = .15, height = 0, color = PG$main, alpha = .6, size = 1.5) +
+          scale_shape_manual(values = c(`FALSE` = 16, `TRUE` = 1),
+                             labels = c(`FALSE` = "measured", `TRUE` = "below detection (reported value)"), name = NULL) +
           labs(x = NULL, y = axis_title(A, uA), title = paste0("Monthly climatology · ", analyte_display(A))) + th)
   }
   output$dl_report <- downloadHandler(
@@ -2600,6 +2782,8 @@ server <- function(input, output, session) {
       ix <- which(df$site == s)
       df$card[ix] <- pin_cards_by_date(s, dall[dall$site == s, ], df$collectDate[ix])
     }
+    # each site's line stops at its own sampling gaps (SAMPLING_NOTES)
+    df <- dplyr::bind_rows(lapply(split(df, df$site), function(x) break_at_gaps(x, x$site[1], A)))
     pal <- setNames(c(COL$main, COL$secondary), c(lab(s1), lab(s2)))
     p2 <- plot_ly(df, x = ~collectDate, y = ~value, color = ~siteLab, colors = pal,
             type = "scatter", mode = "markers+lines", line = list(width = 2),
@@ -2608,7 +2792,7 @@ server <- function(input, output, session) {
             customdata = ~card,
             hovertemplate = ~paste0("<b>", siteLab, "</b><br>%{x|%b %d, %Y}<br>%{y:.4g} ", pretty_unit(unit, A),
                                     ifelse(bdl, " (below DL)", ""), "<extra></extra>"))
-    p2 <- nd_rug(p2, nd, rug_y(df$value), who = nd$site)
+    p2 <- nd_rug(p2, nd, rug_y(df$value[is.finite(df$value)]), who = nd$site)
     # plotly drops the top-anchor shift from a multi-line title, so y = 0.98 put
     # its first line above the figure: pin it to the top with padding instead.
     # On a phone the modebar is always shown and the two counts do not fit on
@@ -2631,7 +2815,8 @@ server <- function(input, output, session) {
              legend = list(orientation = "h", y = -0.22, x = 0),
              margin = list(t = if (nw) 44 + 3 * 18 + 8 else 64, b = 74),
              title = ttl)
-    p2 <- add_time_context(p2, A, min(dall$collectDate), max(dall$collectDate), D$built)
+    p2 <- add_time_context(p2, A, min(dall$collectDate), max(dall$collectDate), D$built,
+                           site = c(s1, s2), prefix_site = TRUE, narrow = narrow())
     p2 |> plotly_theme(mode(), narrow()) |> plotly_clean(paste0(s1, "_vs_", s2, "_", A))
   }, mode()) })
 
@@ -2649,26 +2834,45 @@ server <- function(input, output, session) {
   # one storm sample cannot set a site's colour). Implausible singletons (ANC
   # 927, Fe 931) are excluded so one artifact can't blow out the continent-wide
   # YlGnBu scale and floor every other site.
+  #   med         the colour: the median of the 12 monthly medians, each calendar
+  #               month weighted equally (NEON times about half of stream samples
+  #               to flow events); effort audit 2026-12, D4
+  #   med_samples the plain sample median (popup and hover)
+  #   from        for an analyte whose medians start at an era (the July 2019
+  #               nutrient method change), the window's start moves to that date
+  #               when the window straddles it (D1, SAMPLING_NOTES median_after)
   #   nobs        every sample (incl. blank-value non-detects)
   #   n_below     below-detection count; share_below = n_below / nobs
   #   mostly_bdl  more than half below detection: drawn grey, no number shown
   map_site_avg <- function(ana, d) {
+    dw <- median_window(ana, d)
     D$swc_long |>
-      filter(analyte == ana, collectDate >= d[1], collectDate <= d[2], !implausible) |>
+      filter(analyte == ana, collectDate >= dw[1], collectDate <= dw[2], !implausible) |>
       group_by(site) |>
-      summarise(med = nd_median(value, belowDetection),
+      summarise(med = mb_median(value, belowDetection, collectDate),
+                med_samples = nd_median(value, belowDetection),
                 nobs = dplyr::n(), n_below = sum(belowDetection == 1, na.rm = TRUE),
                 .groups = "drop") |>
       mutate(share_below = ifelse(nobs > 0, n_below / nobs, NA_real_),
-             mostly_bdl = is.finite(share_below) & share_below > 0.5)
+             mostly_bdl = is.finite(share_below) & share_below > 0.5,
+             from = if (dw[1] > as.Date(d[1])) dw[1] else as.Date(NA))
   }
+  # the line under the splash map: how the colour's median is taken
+  output$map_hint <- renderText({
+    ana <- main_a(); d <- dates_d(); req(ana, length(d) == 2)
+    dw <- median_window(ana, d)
+    paste0("Darker = higher site median, each calendar month weighted equally (NEON times about half of ",
+           "stream samples to flow events) · grey = not measured here, or below the detection limit.",
+           if (dw[1] > as.Date(d[1])) paste0(" ", MEDIAN_ERA_NOTE) else "")
+  })
 
   # the choice card bound to each marker: site facts + the two buttons. They fire
   # the SAME inputs the server already handles (mapExplore loads the site and
   # opens Overview; mapInfo opens the About modal), so no new server wiring is needed.
   # The Explore button closes its own popup first: the splash hides right after,
   # and an open popup's autoPan on a hidden map can loop.
-  map_popup_html <- function(code, ana, med, nobs, unit, n_below = 0L, mostly_bdl = FALSE) {
+  map_popup_html <- function(code, ana, med, nobs, unit, n_below = 0L, mostly_bdl = FALSE,
+                             med_samples = NA_real_, from = as.Date(NA)) {
     sm <- D$sites_meta[D$sites_meta$site == code, ]
     where <- paste(stats::na.omit(c(as.character(sm$state[1]),
       if (!is.na(sm$domain[1])) paste("NEON", sm$domain[1]) else NA)), collapse = " &middot; ")
@@ -2677,9 +2881,15 @@ server <- function(input, output, session) {
       sprintf("<div class='wc-pop-v wc-pop-na'><b>%s</b>: most samples below the detection limit (%s of %s)</div>",
               analyte_display(ana), format(nb, big.mark = ","), format(nobs, big.mark = ",")) else
       if (is.finite(med))
-      sprintf("<div class='wc-pop-v'><b>%s</b>: %s %s <span class='wc-pop-sub'>(median, n=%s%s)</span></div>",
+      sprintf("<div class='wc-pop-v'><b>%s</b>: %s %s <span class='wc-pop-sub'>(median, each calendar month weighted equally; n=%s%s%s)</span><br><span class='wc-pop-sub'>Sample median %s</span></div>",
               analyte_display(ana), signif(med, 3), unit, format(nobs, big.mark = ","),
-              if (nb > 0) sprintf(", %s below DL", format(nb, big.mark = ",")) else "") else
+              if (nb > 0) sprintf(", %s below DL", format(nb, big.mark = ",")) else "",
+              if (!is.na(from)) paste0(", samples from ", format(from, "%b %Y")) else "",
+              if (is.finite(med_samples)) paste(signif(med_samples, 3), unit) else "below the detection limit") else
+      if (isTRUE(nobs > 0))
+      # the month-balanced median fell among blank non-detects (TSS at WLOU)
+      sprintf("<div class='wc-pop-v wc-pop-na'><b>%s</b>: median below the detection limit, each calendar month weighted equally (%s of %s below DL)</div>",
+              analyte_display(ana), format(nb, big.mark = ","), format(nobs, big.mark = ",")) else
       sprintf("<div class='wc-pop-v wc-pop-na'>no %s in this window</div>", analyte_display(ana))
     cov <- sprintf("<div class='wc-pop-n'><b>%s</b> obs &middot; <b>%s</b> analytes</div>",
                    format(ifelse(is.na(sm$n_obs[1]), 0L, sm$n_obs[1]), big.mark = ","),
@@ -2725,7 +2935,8 @@ server <- function(input, output, session) {
       closeOnClick = FALSE, className = "wc-pop-card")
     pops <- function(df) vapply(seq_len(nrow(df)),
       function(i) as.character(map_popup_html(df$site[i], ana, df$med[i], df$nobs[i], unit,
-                                              df$n_below[i] %||% 0L, df$mostly_bdl[i])), character(1))
+                                              df$n_below[i] %||% 0L, df$mostly_bdl[i],
+                                              df$med_samples[i], df$from[i])), character(1))
 
     if (nrow(no_v))
       map <- leaflet::addCircleMarkers(map, data = no_v, lng = ~long, lat = ~lat, group = "sites",
@@ -2739,7 +2950,9 @@ server <- function(input, output, session) {
         radius = if (is_narrow) ifelse(has_v$is_sel, 14, 11) else ifelse(has_v$is_sel, 12, 8), stroke = TRUE, weight = ifelse(has_v$is_sel, 2.6, 1),
         color = ifelse(has_v$is_sel, COL$secondary, "#ffffff"), fillColor = pal(csc$z), fillOpacity = .9,
         label = lapply(seq_len(nrow(has_v)), function(i) htmltools::HTML(sprintf(
-          "<b>%s</b> &middot; median %s %s", has_v$site[i], signif(has_v$med[i], 3), unit))),
+          "<b>%s</b> &middot; median %s %s<br><span style='font-size:11px'>each calendar month weighted equally &middot; sample median %s</span>",
+          has_v$site[i], signif(has_v$med[i], 3), unit,
+          if (is.finite(has_v$med_samples[i])) signif(has_v$med_samples[i], 3) else "below DL"))),
         popup = pops(has_v), popupOptions = pop_opts,
         options = leaflet::markerOptions(riseOnHover = TRUE))
     if (!is.null(csc)) {
@@ -2860,23 +3073,68 @@ server <- function(input, output, session) {
       utils::URLencode(s %||% "", reserved = TRUE)), mode = "replace")
   })
 
+  # The dates of a note: "Jul 2019", or "Mar 2020 to Dec 2021" for a window.
+  note_when <- function(start, end) {
+    ifelse(is.na(end) | format(end, "%Y-%m") == format(start, "%Y-%m"),
+           format(start, "%b %Y"), paste(format(start, "%b %Y"), "to", format(end, "%b %Y")))
+  }
+  # One note as a list item: its dates, its sentence, and NEON's source (linked).
+  note_li <- function(n, i) tags$li(
+    tags$b(note_when(n$start[i], n$end[i])), " · ", n$text[i], " ",
+    if (!is.na(n$source_url[i]))
+      tags$a(class = "scope-note", href = n$source_url[i], target = "_blank", rel = "noopener",
+             paste0("(", n$source_label[i], ")"))
+    else tags$span(class = "scope-note", paste0("(", n$source_label[i], ")")))
+
+  # "How this site was sampled": NEON's design in one sentence, the effort spent
+  # at this site in each year (SITE_EFFORT), and every SAMPLING_NOTES row that
+  # applies to the site, each with its source.
+  sampling_modal <- function(code) {
+    sm <- D$sites_meta[D$sites_meta$site == code, ]
+    nm <- if (nrow(sm) && !is.na(sm$siteName[1])) sm$siteName[1] else code
+    eff <- SITE_EFFORT[SITE_EFFORT$site == code, , drop = FALSE]
+    notes <- sampling_notes_for(code)
+    cell <- function(x, th = FALSE) if (th) tags$th(scope = "col", x) else tags$td(x)
+    eff_ui <- if (nrow(eff)) tags$div(class = "table-responsive",
+      tags$table(class = "table table-sm mb-1 hs-effort",
+        tags$thead(tags$tr(cell("Year", TRUE), cell("Lab sample dates", TRUE),
+                           cell("Months sampled", TRUE), cell("Most in one month", TRUE))),
+        tags$tbody(lapply(seq_len(nrow(eff)), function(i) tags$tr(
+          cell(eff$year[i]), cell(eff$dates[i]), cell(eff$months[i]), cell(eff$busiest[i]))))))
+      else tags$p(class = "scope-note", "This bundle holds no lab samples for this site.")
+    modalDialog(
+      title = tagList(bs_icon("calendar3"), " How this site was sampled",
+                      span(class = "scope-note", paste0(" · ", nm, " (", code, ")"))),
+      easyClose = TRUE, size = "m", footer = modalButton("Close"),
+      tags$p(class = "mb-2", "NEON collects grab samples 15 to 26 times a year in streams and rivers, 12 on a regular schedule and the rest timed to catch high flows, and about 12 times a year in lakes.",
+             tags$span(class = "scope-note", " (NEON DP1.20093.001 design)")),
+      eff_ui,
+      tags$p(class = "scope-note small",
+        sprintf("Counted from this bundle: dates with an external-lab sample. The last year runs to %s.",
+                D$built$data_through %||% "the latest bundled date")),
+      if (nrow(notes)) tagList(
+        tags$h6(class = "mt-3 mb-1", bs_icon("journal-text"), " Dated notes for this site"),
+        tags$ul(class = "mb-0 small", lapply(seq_len(nrow(notes)), function(i) note_li(notes, i)))))
+  }
+
   site_info_modal <- function(code) {
     sm <- D$sites_meta[D$sites_meta$site == code, ]
     if (!nrow(sm)) return(modalDialog(title = "Site info", easyClose = TRUE,
       footer = modalButton("Close"), p("No details are available for this site.")))
     dash <- function(x) if (length(x) == 0 || is.na(x) || !nzchar(as.character(x))) "not recorded" else as.character(x)
     coords <- if (!is.na(sm$lat[1]) && !is.na(sm$long[1])) sprintf("%.3f, %.3f", sm$lat[1], sm$long[1]) else "not recorded"
-    # NEON change-log notes that cover this site (site scope only; the network
-    # and analyte notes belong to the charts they affect)
-    notes <- neon_notes_for(code)
-    notes <- notes[notes$scope == "site", , drop = FALSE]
-    notes_ui <- if (nrow(notes)) tagList(
-      tags$h6(class = "mt-3 mb-1", bs_icon("journal-text"), " NEON notes for this site"),
-      tags$ul(class = "mb-0 small",
-        lapply(seq_len(nrow(notes)), function(i) tags$li(
-          notes$text[i],
-          if (grepl("^[0-9]+$", notes$id[i]))
-            tags$span(class = "scope-note", paste0(" (NEON change log ", notes$id[i], ")"))))))
+    # NEON notes that name this site (the notes for every site live in "How this
+    # site was sampled", linked below)
+    notes <- sampling_notes_for(code)
+    notes <- notes[notes$site != "all", , drop = FALSE]
+    notes_ui <- tagList(
+      if (nrow(notes)) tagList(
+        tags$h6(class = "mt-3 mb-1", bs_icon("journal-text"), " NEON notes for this site"),
+        tags$ul(class = "mb-1 small", lapply(seq_len(nrow(notes)), function(i) note_li(notes, i)))),
+      tags$p(class = "mt-2 mb-0 small",
+        tags$a(href = "#", class = "info-link",
+               onclick = sprintf("Shiny.setInputValue('hs_site','%s',{priority:'event'});return false;", code),
+               "How this site was sampled")))
     modalDialog(
       title = tagList(bs_icon("geo-alt-fill"), " ", sm$siteName[1] %||% code,
                       span(class = "scope-note", paste0(" (", code, ")"))),
@@ -2967,19 +3225,38 @@ server <- function(input, output, session) {
   # SEARCH THE NETWORK: filters the precomputed in-memory index on each site's
   # MEDIAN (audit 2026-10-18 P2: the mean let one wet-season spike rank a site)
   #====================================================================
-  # rows of the index for the currently-picked analyte (one row per site)
+  # rows of the index for the currently-picked analyte (one row per site), with
+  # the numbers the table shows (effort audit 2026-12, D1 and D4):
+  #   med_show    the site median: each calendar month weighted equally (median_mb)
+  #   med_sample  the plain sample median (cell hover)
+  #   n_show, pb_show, mean_show, ymin_show  the same samples' n, below-DL share,
+  #               mean and first year: for the July 2019 method-change nutrients,
+  #               the samples from 2019-07-01 on (the *_post columns)
+  # An index built before these columns existed falls back to the plain median.
+  search_view <- function(r) {
+    era <- if ("n_post" %in% names(r)) !is.na(r$n_post) else rep(FALSE, nrow(r))
+    pick <- function(post, all) if (post %in% names(r)) ifelse(era, r[[post]], r[[all]]) else r[[all]]
+    r$med_show   <- if ("median_mb" %in% names(r)) r$median_mb else r$median
+    r$med_sample <- pick("median_post", "median")
+    r$n_show     <- pick("n_post", "n")
+    r$pb_show    <- pick("pct_below_post", "pct_below")
+    r$mean_show  <- pick("mean_post", "mean")
+    r$ymin_show  <- pick("year_min_post", "year_min")
+    r$from_era   <- era
+    r
+  }
   search_analyte_rows <- reactive({
     req(!is.null(SEARCH_PS))
     a <- input$search_analyte
-    if (is.null(a) || !nzchar(a)) return(SEARCH_PS[0, ])
-    SEARCH_PS[SEARCH_PS$analyte == a, , drop = FALSE]
+    if (is.null(a) || !nzchar(a)) return(search_view(SEARCH_PS[0, ]))
+    search_view(SEARCH_PS[SEARCH_PS$analyte == a, , drop = FALSE])
   })
 
   # the analyte's real value range, to seed the threshold inputs in TRUE units
   search_range <- reactive({
     r <- search_analyte_rows()
     if (!nrow(r)) return(c(0, 1))
-    v <- r$median[is.finite(r$median)]
+    v <- r$med_show[is.finite(r$med_show)]
     if (!length(v)) return(c(0, 1))
     range(v)
   })
@@ -3000,7 +3277,7 @@ server <- function(input, output, session) {
                    if (nzchar(u)) span(class = "scope-note", paste0(" (", u, ")")) else NULL)
     # start at the median of the site medians, so about half the network matches
     # (the midpoint of the range left one saline site matching for conductance)
-    v <- search_analyte_rows()$median; v <- v[is.finite(v)]
+    v <- search_analyte_rows()$med_show; v <- v[is.finite(v)]
     numericInput("search_val1", label = lab,
                  value = signif(if (length(v)) stats::median(v) else mean(rng), 3),
                  step = .nice_step(rng), width = "100%")
@@ -3019,34 +3296,41 @@ server <- function(input, output, session) {
     if (!nrow(r)) return(r)
     mode <- input$search_mode %||% "threshold"
     if (identical(mode, "rank")) {
-      r <- r[order(r$median, decreasing = identical(input$search_rank %||% "high", "high")), , drop = FALSE]
+      r <- r[order(r$med_show, decreasing = identical(input$search_rank %||% "high", "high")), , drop = FALSE]
       return(r)
     }
     op <- input$search_op %||% "gt"
     v1 <- suppressWarnings(as.numeric(input$search_val1))
     if (length(v1) != 1 || !is.finite(v1)) return(r[0, ])   # wait for a value (NULL until bound)
     keep <- switch(op,
-      gt = r$median >  v1,
-      lt = r$median <  v1,
+      gt = r$med_show >  v1,
+      lt = r$med_show <  v1,
       between = {
         v2 <- suppressWarnings(as.numeric(input$search_val2))
         if (length(v2) != 1 || !is.finite(v2)) return(r[0, ])
         lo <- min(v1, v2); hi <- max(v1, v2)
-        r$median >= lo & r$median <= hi
+        r$med_show >= lo & r$med_show <= hi
       })
     keep[is.na(keep)] <- FALSE
     r <- r[keep, , drop = FALSE]
-    r[order(r$median, decreasing = TRUE), , drop = FALSE]
+    r[order(r$med_show, decreasing = TRUE), , drop = FALSE]
+  })
+  # the method-change note, above the table, for the nutrients it applies to
+  output$search_note <- renderUI({
+    r <- search_analyte_rows()
+    if (!nrow(r) || !any(r$from_era)) return(NULL)
+    div(class = "scope-note", style = "margin:.1rem 0 .5rem", bs_icon("journal-text"), " ", MEDIAN_ERA_NOTE)
   })
 
   output$search_summary <- renderText({
     if (is.null(SEARCH_PS)) return("Search index not available in this bundle.")
     tot <- nrow(search_analyte_rows()); n <- nrow(search_result())
     disp <- analyte_display(input$search_analyte %||% "")
+    how <- if (SEARCH_MB) " · site medians, each calendar month weighted equally" else " · site medians"
     if (identical(input$search_mode %||% "threshold", "rank"))
-      sprintf("%s site%s with %s on record", n, if (n == 1) "" else "s", disp)
+      sprintf("%s site%s with %s on record%s", n, if (n == 1) "" else "s", disp, how)
     else
-      sprintf("%s of %s sites match for %s", n, tot, disp)
+      sprintf("%s of %s sites match for %s%s", n, tot, disp, how)
   })
 
   output$search_empty <- renderUI({
@@ -3066,37 +3350,47 @@ server <- function(input, output, session) {
     r <- search_result()
     if (!nrow(r)) return(NULL)
     u <- r$pretty[1] %|na|% ""
-    yr <- ifelse(is.finite(r$year_min) & is.finite(r$year_max),
-                 ifelse(r$year_min == r$year_max, as.character(r$year_min),
-                        paste0(r$year_min, "–", r$year_max)), "n/a")
+    yr <- ifelse(is.finite(r$ymin_show) & is.finite(r$year_max),
+                 ifelse(r$ymin_show == r$year_max, as.character(r$ymin_show),
+                        paste0(r$ymin_show, "–", r$year_max)), "n/a")
     esc_site <- htmltools::htmlEscape(r$site, attribute = TRUE)
     btn <- sprintf(
       "<button class='btn btn-sm btn-outline-primary search-go' data-site='%s'>Go to site &rarr;</button>",
       esc_site)
-    pb <- r$pct_below
+    pb <- r$pb_show
     mostly_bdl <- is.finite(pb) & pb > 0.5
+    fmt4 <- function(x) trimws(formatC(signif(x, 4), format = "fg", digits = 4))
+    # the shown median carries the plain sample median as its hover text
+    # a month-balanced median can fall among blank non-detects when under half
+    # of all samples do (TSS at WLOU): "below DL", never "NA"
+    med_txt <- ifelse(mostly_bdl, "mostly below DL",
+                      ifelse(is.finite(r$med_show), fmt4(r$med_show), "below DL"))
+    med_tip <- ifelse(is.finite(r$med_sample),
+                      paste0("Sample median ", fmt4(r$med_sample), if (nzchar(u)) paste0(" ", u) else "",
+                             " (each sample weighted equally)"),
+                      "Sample median below the detection limit")
     df <- data.frame(
       Site    = sprintf("<a href='#' class='search-go-link' data-site='%s'><b>%s</b></a>",
                         esc_site, htmltools::htmlEscape(r$site)),
       Name    = r$siteName %|na|% r$site,
       State   = r$state %|na|% "n/a",
       # each value on its own: format() gave the whole column one style ("795.0", or 7.950e+02)
-      Median  = ifelse(mostly_bdl, "mostly below DL",
-                       trimws(formatC(signif(r$median, 4), format = "fg", digits = 4))),
-      Mean    = signif(r$mean, 4),
-      n       = r$n,
+      Median  = sprintf("<span title='%s'>%s</span>", htmltools::htmlEscape(med_tip, attribute = TRUE),
+                        htmltools::htmlEscape(med_txt)),
+      Mean    = signif(r$mean_show, 4),
+      n       = r$n_show,
       `below-DL` = ifelse(is.finite(pb), paste0(round(100 * pb), "%"), "n/a"),
       Years   = yr,
       ` `     = btn,
-      .med    = r$median,                       # hidden: numeric sort key for Median
+      .med    = r$med_show,                     # hidden: numeric sort key for Median
       .pb     = ifelse(is.finite(pb), pb, 0),   # hidden: drives the grey rows
       check.names = FALSE, stringsAsFactors = FALSE)
     names(df)[names(df) == "Mean"]   <- if (nzchar(u)) paste0("Mean (", u, ")") else "Mean"
     names(df)[names(df) == "Median"] <- if (nzchar(u)) paste0("Median (", u, ")") else "Median"
     # 0-based JS column indices (rownames = FALSE)
     j_med <- 3L; j_btn <- 8L; j_hid <- c(9L, 10L)
-    # escape every column except the two that carry our own link/button HTML
-    datatable(df, escape = setdiff(seq_len(ncol(df)), c(1L, j_btn + 1L)),
+    # escape every column except the three that carry our own (escaped) HTML
+    datatable(df, escape = setdiff(seq_len(ncol(df)), c(1L, j_med + 1L, j_btn + 1L)),
               rownames = FALSE, selection = "none",
               # at most one row per site (34): one scrolling list, no pager
               options = list(paging = FALSE, dom = "ft", order = list(), scrollX = TRUE,

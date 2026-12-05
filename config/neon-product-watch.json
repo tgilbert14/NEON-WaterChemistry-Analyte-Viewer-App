@@ -2,8 +2,8 @@
   "schema": "water-neon-product-watch-v1",
   "product": "DP1.20093.001",
   "source": "https://data.neonscience.org/api/v0/products/DP1.20093.001",
-  "reviewed_at": "2026-10-22",
-  "comment": "The refresh workflow's NEON watch compares the live product metadata with this file: a change-log id not listed here, or a release not listed here, is reported for review. helpers.R NEON_RELEASE_DOI must list the same releases, and every NEON_DATA_NOTES change-log id must appear here with a matching *-note disposition (tests/test_neon_product_watch.R).",
+  "reviewed_at": "2026-12-04",
+  "comment": "The refresh workflow's NEON watch compares the live product metadata with this file: a change-log id not listed here, or a release not listed here, is reported for review. helpers.R NEON_RELEASE_DOI must list the same releases, and every SAMPLING_NOTES change-log id must appear here with a matching *-note disposition (tests/test_neon_product_watch.R).",
   "releases": [
     { "release": "RELEASE-2021", "doi": "https://doi.org/10.48443/05k7-e011" },
     { "release": "RELEASE-2022", "doi": "https://doi.org/10.48443/tx4b-zx50" },
@@ -20,7 +20,7 @@
     { "id": "36107", "issue_date": "2021-12-01", "disposition": "no-action", "note": "Field-table sample fields; not ingested." },
     { "id": "36108", "issue_date": "2021-12-01", "disposition": "handled", "note": "TPC/TPN lab change and EcoCore milligram to microgramsPerLiter conversion; residual milligram identities are quarantined by the unit contract." },
     { "id": "37504", "issue_date": "2021-12-03", "disposition": "analyte-note", "note": "External lab stopped TSS dry mass and lab specific conductance; bundle values end 2020-03-19." },
-    { "id": "37505", "issue_date": "2021-12-03", "disposition": "handled", "note": "2019-07-01 nutrient method change; the STL and two-site charts mark it." },
+    { "id": "37505", "issue_date": "2021-12-03", "disposition": "analyte-note", "note": "2019-07-01 nutrient method change (NO3+NO2-N, NO2-N, NH4-N, Ortho-P, TP, TDP). A SAMPLING_NOTES era row: time charts mark it, correlations across it are greyed, and map and search medians use samples from 2019-07-01 on." },
     { "id": "58104", "issue_date": "2022-01-12", "disposition": "not-ingested", "note": "2011 prototype data; the bundle starts 2012-01-31." },
     { "id": "56504", "issue_date": "2022-06-01", "disposition": "removed-upstream", "note": "Suspect Na and Ca, 2020-05 to 2022-06, removed and re-run by NEON." },
     { "id": "60906", "issue_date": "2022-07-20", "disposition": "site-note", "note": "SYCA study reach moved upstream on 2022-01-26." },
@@ -35,6 +35,7 @@
     { "id": "100104", "issue_date": "2024-10-18", "disposition": "removed-upstream", "note": "High TSS 2020-01 to 2020-04; 0 bundle rows in the window." },
     { "id": "111305", "issue_date": "2026-03-10", "disposition": "verify-on-pull", "note": "Field blanks packaged with site downloads 2023-09 to 2026-01; the producer reports blank-like sample IDs in its fetch receipt." },
     { "id": "112604", "issue_date": "2026-04-21", "disposition": "quarantined", "note": "USGS_NWQA Fe and Mn in microgramsPerLiter labelled milligramsPerLiter; the v5 value quarantine excludes the 102 identities." },
-    { "id": "116504", "issue_date": "2026-10-08", "disposition": "not-ingested", "note": "REDB ALK and ANC 2024-08-13 to 2026-05-26 erroneous; the bundle's ANC is external-lab and ends 2020-03-19, and ALK is not ingested." }
+    { "id": "116504", "issue_date": "2026-10-08", "disposition": "not-ingested", "note": "REDB ALK and ANC 2024-08-13 to 2026-05-26 erroneous; the bundle's ANC is external-lab and ends 2020-03-19, and ALK is not ingested." },
+    { "id": "116804", "issue_date": "2026-10-27", "disposition": "analyte-note", "note": "Br, Cl and F higher and more variable 2017-11-02 to 2023-10-17 at all sites (58% of the bundle's Br, Cl and F rows). A SAMPLING_NOTES era band: time charts shade it and correlations across either edge are greyed." }
   ]
 }

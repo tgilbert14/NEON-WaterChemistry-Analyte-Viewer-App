@@ -3495,7 +3495,7 @@
   },
   "files": {
     "app.R": {
-      "checksum": "1dbeae8518ec0aef049cbd3d1d58b4e4"
+      "checksum": "a908e04960f1711d57ec2feabc9d940f"
     },
     "data/codebook.csv": {
       "checksum": "d435e2ca437c56aafcf1effb6e4e872c"
@@ -3504,10 +3504,10 @@
       "checksum": "a08f22550b452a01f9cb65bfd9f12b88"
     },
     "data/search_index.rds": {
-      "checksum": "d3464eebbd901192dfce412e1f576653"
+      "checksum": "73f87a4c44c6301bb6f2a212c195d575"
     },
     "helpers.R": {
-      "checksum": "dc16e70266f7be2809adec19d402478c"
+      "checksum": "20d89b2c84cd094e88a336ac0f617ee8"
     },
     "scripts/water_unit_contract.R": {
       "checksum": "a2e7a87ec353eb0afd8991b4b4ee7505"
