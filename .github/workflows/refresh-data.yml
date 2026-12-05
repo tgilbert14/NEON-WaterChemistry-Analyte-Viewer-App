@@ -22,8 +22,12 @@ on:
 permissions:
   contents: read
 
+# Scheduled and dispatched runs share one group, so two publishers never race on the
+# review branch. Pull-request runs never publish, so each PR gets its own group: in
+# the shared group, a PR push queued while another run is in progress would cancel
+# the scheduled run waiting its turn (GitHub keeps one pending run per group).
 concurrency:
-  group: water-chemistry-refresh
+  group: ${{ github.event_name == 'pull_request' && format('water-chemistry-refresh-pr-{0}', github.event.pull_request.number) || 'water-chemistry-refresh' }}
   cancel-in-progress: false
 
 env:
