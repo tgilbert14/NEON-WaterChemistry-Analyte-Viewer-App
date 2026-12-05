@@ -1,5 +1,89 @@
 # Build, test, and handoff record
 
+## 2026-12-04 MST - December polish round / [Claude]
+
+- Started from `main` @ `ff58473` (2026-10-28), which is what Connect serves:
+  the live `ddl-runtime-receipt` equals the receipt of `main`'s manifest and
+  post-deploy run 40790134504 is green. The hub probe's "live != HEAD" comes
+  from its receipt file list for `water-chem` in TG-Data-Apps
+  `.claude/neon/suite.json`, which lacks `www/pincards.js` and
+  `www/vendor/html-to-image-1.11.11.js`; the deploy is fine.
+- Branch `polish/2026-12-cleanup`, draft PR against `main`. Tested on macOS
+  with R 4.5.2: the local app on 127.0.0.1:7418 and a headless Chromium walk
+  at 1440x900 and 375x812 (first load, welcome note, splash, flagship button,
+  every tab at SYCA, About, dark mode, the Adjusted p toggle, all six Data
+  downloads, then LIRO and ARIK through Change site with every tab). Each
+  step checks page and console errors, zero-width widgets, "hit a snag"
+  outputs, horizontal overflow, visible em dashes, stray punctuation, and
+  plotly labels that leave the figure or overlap.
+- Found and fixed, one commit each: Predictor and Search errored ("This view
+  hit a snag") until their inputs bound, which the phone walk hit from LIRO
+  on; the CI parse step parsed 2 of 36 tracked R files (an unquoted glob);
+  chart titles, axis titles and analyte names ran off their cards on a phone
+  and in the half-width climatology card; the sticky context band covered a
+  third of a phone screen; the welcome note came back on every visit unless
+  Start was pressed; Search opened on a conductance threshold that matched 1
+  of 34 sites; the Data table printed replicate means to 15 digits; the
+  correlation key said "above 25%" where the rule is 25% or more; one visible
+  em dash (the Esri attribution); and the refresh workflow's pull-request
+  lanes shared the publisher's concurrency group, so a PR push could cancel a
+  week-1 scheduled run waiting its turn (GitHub keeps one pending run per
+  group).
+- Removed, each grepped across the repo first (the commit bodies list the
+  proof): `.navbar` CSS and keyframes (`page_fillable()` renders no navbar),
+  `mascotCheer()`, `.load-spin`, `output$map_footer` (no `uiOutput` for it),
+  and three helpers nothing calls (`canon_unit_of()`, `analyte_indicator()`,
+  `add_method_change_marker()`); the tracked `.vs/` files, one of which holds
+  a local Windows path; six 2021 README PNGs referenced nowhere. The four 2021
+  JPEGs moved beside `legacy/AppReadme.Rmd`, the only file that links them.
+- No statistic, estimator, QC rule, data schema or bundle changed.
+  `manifest.json` was regenerated with `scripts/write_manifest.R` each time a
+  runtime file changed; only the `app.R` and `helpers.R` checksums moved, and
+  terra stays at 1.8-50 with `neonUtilities` absent.
+- README rewritten on the Small Mammal model: a six-step walkthrough and
+  twelve 2x screenshots in `assets/` (98 to 231 KB each), every headline
+  number with its definition and caveat, the data, local commands, refresh
+  and deploy, layout and the suite. `DEPLOY.md` now names the eight runtime
+  files (it said six).
+- Gates on the branch head: R parse (36 files), the 14 tests in `tests/`,
+  actionlint, shellcheck, `node scripts/check_cover.mjs`, `node --check` on
+  the scripts, the Playwright pin, `git diff --check`, the README's
+  cold-boot smoke on port 7418 and the same smoke with `--browser` all pass.
+  The suite lint shows one red, L16 (`docs/neonize-playbook.md` missing), on
+  `main` as well; PR #24 adds the stub.
+- Refresh loop: working as designed. Scheduled run 42376648119 (2026-11-07,
+  week 1) built, validated and published `1c56a94` to
+  `automation/water-chemistry-data-refresh` and opened #30; the runs of 11-14,
+  11-21 and 11-28 skipped at the calendar gate. Against `main` the candidate
+  adds 768 rows, all PROVISIONAL (707 collected on or before the old
+  data-through date, so late arrivals), removes none, moves data through from
+  2026-10-07 to 2026-10-21, and revises 11 provisional replicate means where
+  late replicates arrived (CRAM 2026-08-03 Cl, F, SO4; MAYF 2026-08-04 Ca, Fe,
+  K, Mg, Mn, Na, Si; TOOK 2026-09-07 DOC); `n_reps` changed on 12 rows and no
+  RELEASE-2026 value changed. The unit-label rewrite counts are unchanged;
+  only the target-label source counts grew. No PR was opened for it, so it
+  never had exact-head checks.
+- Review-branch verdict: rebuild first. The 2026-12-05 week-1 run replaces
+  the candidate; open that branch's PR, let its checks run, then merge. A
+  `git merge-tree` of this branch with `1c56a94` had no conflicts and all
+  eight manifest checksums matched the merged files, so the two PRs merge in
+  either order. Keep #30 open: `post-deploy.yml` closes it once `main`
+  contains the branch.
+- Release pin "none" is intended (the deferral in `docs/project-status.md`).
+- Not changed, reported for brooke: (1) NEON change log 116804 (issue #29)
+  says Br, Cl and F run higher and more variable at most sites from
+  2017-11-02 to 2023-10-17; 11,994 of the bundle's 20,587 Br, Cl and F rows
+  (58%) fall in that window, and pooled medians before, inside and after it
+  are F 0.005, 0.050 and 0.053 mg/L, Cl 3.68, 4.02 and 3.23 mg/L, Br 0.005,
+  0.005 and 0.016 mg/L (pooled across sites, so only a first look); it needs a
+  disposition in `config/neon-product-watch.json`. (2) 15 specific
+  conductance values under 5% of their site median pass the 0.5 µS/cm floor
+  (12 field, 3 lab), for example ARIK field 0.60 (2016-09-06) and 3.20
+  (2024-07-09) against a site median of 504.5.
+- Nothing was merged, dispatched or deployed. **Next action:** review and
+  merge the polish PR and the 2026-12-05 refresh PR (either order), then
+  confirm the live receipt and the Search, Predictor and phone views.
+
 ## 2026-08-05 MST - manifest-producer bslib drift closure / [Codex]
 
 - Started from exact `origin/main` commit
@@ -153,7 +237,7 @@
   delegated to exact-head Ubuntu CI because the promoted search-index bytes contain
   Linux/OpenBLAS floating representations that do not exact-recompute on macOS.
 - Required release boundary: exact-head clean-restore CI, independent review, merge,
-  real Connect semantic recovery, then—and only then—the held full NEON refresh.
+  real Connect semantic recovery, then, and only then, the held full NEON refresh.
 
 ## 2026-08-03 EDT - manifest allowlist and unit-contract follow-up / Codex
 
@@ -203,9 +287,9 @@
   quarantined with EcoCore_CSU provenance and count bounds pending source
   reconciliation; no conversion is inferred.
 - The shared runtime boundary now protects the exact legacy bundle before new
-  data lands. It removes the same 48 collapsed mismatch identities—36 WALK
+  data lands. It removes the same 48 collapsed mismatch identities (36 WALK
   concentration-label groups plus 12 TPC/TPN groups, representing 99 source
-  rows—from the app, exports, metadata, wide matrix, and search index. Unknown
+  rows) from the app, exports, metadata, wide matrix, and search index. Unknown
   identities, duplicate collapsed identities, or replicate-count growth fail
   closed. Numeric values are unchanged. The runtime policy is itself a required
   manifest file, so app and index cannot drift onto different rules.
