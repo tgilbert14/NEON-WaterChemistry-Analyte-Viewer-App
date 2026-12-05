@@ -10,7 +10,7 @@ if (!exists("WATER_ESTABLISHED_UNIT_TARGETS", inherits = TRUE)) {
   source(file.path("scripts", "water_unit_contract.R"))
 }
 
-WATER_REFRESH_REVIEW_SCHEMA <- "water-refresh-review-v3"
+WATER_REFRESH_REVIEW_SCHEMA <- "water-refresh-review-v4"
 WATER_REFRESH_REVIEW_PRODUCT <- "DP1.20093.001"
 WATER_REFRESH_REVIEW_BELOW_CODES <- c("1", "ND", "BDL", "BD", "TRUE", "true")
 WATER_REFRESH_REVIEW_STATUSES <- c(
@@ -25,18 +25,23 @@ WATER_REFRESH_REVIEW_APPROVED_STATUSES <- c(
   "audited-exclusion", "approved-missing-label-rewrite"
 )
 
-# Fixed replay contract (v3). The per-row NEON `release` tag captured by
+# Fixed replay contract (v4). The per-row NEON `release` tag captured by
 # precompute_neon_data.R is part of the replay on lab and field rows (NA when the
 # input carried none), so a replayed build reproduces swc_long$release,
-# built$neon_releases and the value-quarantine release check. Any other extra
-# input column is dropped deterministically by water_refresh_replay_inputs().
+# built$neon_releases and the value-quarantine release check. v4 (effort audit
+# 2026-12, D3) adds the sampling location (`namedLocation`, lab and field rows)
+# and the field rows' `samplingImpractical` code, so a replayed build also
+# reproduces swc_long$namedLocation and built$sampling_impractical. Any other
+# extra input column is dropped deterministically by
+# water_refresh_replay_inputs().
 WATER_REFRESH_REPLAY_LAB_COLUMNS <- c(
   "site", "collectDate", "analyte", "analyteConcentration", "analyteUnits",
-  "laboratoryName", "belowDetectionQF", "externalLabDataQF", "release"
+  "laboratoryName", "belowDetectionQF", "externalLabDataQF", "release",
+  "namedLocation"
 )
 WATER_REFRESH_REPLAY_FIELD_COLUMNS <- c(
   "site", "collectDate", "waterTemp", "dissolvedOxygen",
-  "specificConductance", "release"
+  "specificConductance", "release", "namedLocation", "samplingImpractical"
 )
 WATER_REFRESH_REPLAY_COORD_COLUMNS <- c(
   "site", "neonName", "domain", "state", "lat", "long", "siteType"
@@ -96,13 +101,16 @@ water_review_source_sha <- function(source_sha) {
 
 water_refresh_replay_inputs <- function(lab_raw, field_raw, coords) {
   lab_required <- setdiff(WATER_REFRESH_REPLAY_LAB_COLUMNS,
-                          c("laboratoryName", "release"))
+                          c("laboratoryName", "release", "namedLocation"))
   water_review_require_columns(lab_raw, lab_required, "lab_raw")
   if (!"laboratoryName" %in% names(lab_raw)) {
     lab_raw$laboratoryName <- rep(NA_character_, nrow(lab_raw))
   }
   if (!"release" %in% names(lab_raw)) {
     lab_raw$release <- rep(NA_character_, nrow(lab_raw))
+  }
+  if (!"namedLocation" %in% names(lab_raw)) {
+    lab_raw$namedLocation <- rep(NA_character_, nrow(lab_raw))
   }
   lab <- data.frame(
     site = water_review_character(lab_raw$site),
@@ -116,6 +124,7 @@ water_refresh_replay_inputs <- function(lab_raw, field_raw, coords) {
     belowDetectionQF = water_review_character(lab_raw$belowDetectionQF),
     externalLabDataQF = water_review_character(lab_raw$externalLabDataQF),
     release = water_review_character(lab_raw$release),
+    namedLocation = water_review_character(lab_raw$namedLocation),
     stringsAsFactors = FALSE,
     check.names = FALSE
   )
@@ -144,6 +153,12 @@ water_refresh_replay_inputs <- function(lab_raw, field_raw, coords) {
     specificConductance = field_value("specificConductance"),
     release = if ("release" %in% names(field_raw))
       water_review_character(field_raw$release) else
+        rep(NA_character_, nrow(field_raw)),
+    namedLocation = if ("namedLocation" %in% names(field_raw))
+      water_review_character(field_raw$namedLocation) else
+        rep(NA_character_, nrow(field_raw)),
+    samplingImpractical = if ("samplingImpractical" %in% names(field_raw))
+      water_review_character(field_raw$samplingImpractical) else
         rep(NA_character_, nrow(field_raw)),
     stringsAsFactors = FALSE,
     check.names = FALSE

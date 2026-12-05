@@ -24,6 +24,8 @@ lab_raw <- bind_rows(lapply(a_files, function(f) {
          analyteConcentration = d$analyteConcentration, analyteUnits = d$analyteUnits,
          laboratoryName = if ("laboratoryName" %in% names(d))
            as.character(d$laboratoryName) else NA_character_,
+         namedLocation = if ("namedLocation" %in% names(d))
+           as.character(d$namedLocation) else NA_character_,
          belowDetectionQF = if ("belowDetectionQF" %in% names(d)) d$belowDetectionQF else NA,
          externalLabDataQF = if ("externalLabDataQF" %in% names(d)) d$externalLabDataQF else NA)
 }))
@@ -32,7 +34,12 @@ field_raw <- bind_rows(lapply(p_files, function(f) {
   d <- tryCatch(rd(f), error = function(e) NULL); if (is.null(d) || !nrow(d)) return(NULL)
   keep <- intersect(c("siteID","collectDate","waterTemp","dissolvedOxygen","specificConductance"), names(d))
   if (!all(c("siteID","collectDate") %in% keep)) return(NULL)
-  out <- d[, keep, drop = FALSE]; names(out)[names(out) == "siteID"] <- "site"; out
+  out <- d[, keep, drop = FALSE]; names(out)[names(out) == "siteID"] <- "site"
+  # sampling location and impractical visits, as precompute_neon_data.R keeps them
+  out$namedLocation <- if ("namedLocation" %in% names(d)) as.character(d$namedLocation) else NA_character_
+  out$samplingImpractical <- if ("samplingImpractical" %in% names(d))
+    as.character(d$samplingImpractical) else NA_character_
+  out
 }))
 
 # Lightweight coordinates for sites we actually have data for

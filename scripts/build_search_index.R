@@ -53,24 +53,48 @@ Lg <- L |> filter(!implausible)
 # heavily-censored analyte stays auditable. n is the gated sample count including
 # NA-valued non-detects; mean/median/min/max use finite values only. Keep this in
 # lock-step with scripts/verify_refresh_candidate.R, which re-derives it.
+#
+# Effort audit 2026-12 (D1, D4). For an analyte whose SAMPLING_NOTES row sets
+# median_after (the July 2019 nutrient method change), the *_post columns
+# describe the samples from that date on: median_post, mean_post, n_post,
+# pct_below_post and year_min_post (NA for every other analyte). median_mb is the
+# site median the app shows: the median of the 12 monthly medians (each calendar
+# month weighted equally, because NEON times about half of stream samples to
+# flow events), over the post-change samples where median_after applies and over
+# every sample otherwise. The plain sample median stays in `median`.
 finite_or_na <- function(x, f) {
   x <- x[is.finite(x)]
   if (length(x)) f(x) else NA_real_
 }
+era_tbl <- tibble(analyte = sort(unique(as.character(Lg$analyte))))
+era_tbl$era_start <- median_era_start(era_tbl$analyte)
 per_site <- Lg |>
-  mutate(year = as.integer(format(collectDate, "%Y"))) |>
+  left_join(era_tbl, by = "analyte") |>
+  mutate(year = as.integer(format(collectDate, "%Y")),
+         in_era = is.na(era_start) | collectDate >= era_start) |>
   group_by(analyte, site) |>
   summarise(
     .groups   = "drop",
+    has_era   = !is.na(era_start[1]),
+    median_mb = mb_median(value[in_era], belowDetection[in_era], collectDate[in_era]),
+    median_post = if (has_era) nd_median(value[in_era], belowDetection[in_era]) else NA_real_,
+    mean_post = if (has_era) finite_or_na(value[in_era], base::mean) else NA_real_,
+    n_post    = if (has_era) sum(in_era) else NA_integer_,
+    pct_below_post = if (has_era && any(in_era))
+      sum(belowDetection[in_era] == 1, na.rm = TRUE) / sum(in_era) else NA_real_,
+    year_min_post = if (has_era && any(in_era))
+      base::min(year[in_era]) else NA_integer_,
     n         = dplyr::n(),
-    mean      = finite_or_na(value, mean),
+    mean      = finite_or_na(value, base::mean),
     median    = nd_median(value, belowDetection),
-    min       = finite_or_na(value, min),
-    max       = finite_or_na(value, max),
+    min       = finite_or_na(value, base::min),
+    max       = finite_or_na(value, base::max),
     n_below   = sum(belowDetection == 1, na.rm = TRUE),
-    year_min  = suppressWarnings(min(year, na.rm = TRUE)),
-    year_max  = suppressWarnings(max(year, na.rm = TRUE))
+    year_min  = suppressWarnings(base::min(year, na.rm = TRUE)),
+    year_max  = suppressWarnings(base::max(year, na.rm = TRUE))
   ) |>
+  select(analyte, site, n, mean, median, min, max, n_below, year_min, year_max,
+         median_mb, median_post, mean_post, n_post, pct_below_post, year_min_post) |>
   mutate(pct_below = ifelse(n > 0, n_below / n, NA_real_)) |>
   # join site display + analyte display/unit so the app renders without lookups
   left_join(D$sites_meta |> select(site, siteName, state, domain), by = "site") |>

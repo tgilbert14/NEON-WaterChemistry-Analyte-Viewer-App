@@ -181,11 +181,85 @@ stopifnot(
   identical(nrow(run_hal(halide_fixture(700, 100, 100, year = 2021L))), 0L)
 )
 
-# ---- 5) Replay v3 round trip through the replay verifier ---------------------
-stopifnot(identical(WATER_REFRESH_REVIEW_SCHEMA, "water-refresh-review-v3"),
+# ---- 4b) Laboratory, location and impractical-visit carry (D3) ----------------
+# Two labs and two sampling locations behind one collapsed row (a lake inlet
+# sample on the buoy's date), and field visits marked OK, blank and impractical.
+lab_d3 <- rbind(
+  lab_rows("BARC", "2016-05-02", "Cl", c(1.1, 1.3), c("0", "0"), "RELEASE-2026",
+           lab = c("Lab_B", "Lab_A")),
+  lab_rows("BARC", "2024-05-02", "Cl", 1.2, "0", "RELEASE-2026")
+)
+lab_d3$namedLocation <- c("BARC.AOS.inflow", "BARC.AOS.buoy.c0", "BARC.AOS.buoy.c0")
+field_d3 <- data.frame(
+  site = "BARC", collectDate = c("2016-05-02", "2016-05-02", "2016-06-06", "2016-07-04"),
+  waterTemp = c(24.1, 23.9, NA, NA), dissolvedOxygen = NA_real_,
+  specificConductance = c(60, 62, NA, NA), release = "RELEASE-2026",
+  namedLocation = c("BARC.AOS.buoy.c0", "BARC.AOS.inflow", "BARC.AOS.buoy.c0", "BARC.AOS.buoy.c0"),
+  samplingImpractical = c("OK", "OK", " location frozen ", ""),
+  stringsAsFactors = FALSE
+)
+coords_d3 <- rbind(coords, data.frame(site = "BARC", neonName = "Barco Lake", domain = "D03",
+                                      state = "FL", lat = 29.68, long = -82.01,
+                                      siteType = "Lake", stringsAsFactors = FALSE))
+b3 <- build_swc_bundle(lab_d3, field_d3, coords_d3)
+r3 <- function(analyte, date) {
+  x <- b3$swc_long[b3$swc_long$analyte == analyte &
+                     b3$swc_long$collectDate == as.Date(date), , drop = FALSE]
+  stopifnot(nrow(x) == 1L)
+  x
+}
+stopifnot(
+  identical(r3("Cl", "2016-05-02")$laboratoryName, "Lab_A | Lab_B"),
+  identical(r3("Cl", "2016-05-02")$namedLocation, "BARC.AOS.buoy.c0 | BARC.AOS.inflow"),
+  identical(r3("Cl", "2016-05-02")$n_reps, 2L),
+  identical(r3("Cl", "2024-05-02")$laboratoryName, "Example_Lab"),
+  identical(r3("waterTemp", "2016-05-02")$namedLocation, "BARC.AOS.buoy.c0 | BARC.AOS.inflow"),
+  is.na(r3("waterTemp", "2016-05-02")$laboratoryName),
+  # only the impractical visit is kept, its code trimmed; OK and blank are not
+  identical(b3$built$sampling_impractical, data.frame(
+    site = "BARC", collectDate = as.Date("2016-06-06"),
+    samplingImpractical = "location frozen", n = 1L, stringsAsFactors = FALSE)),
+  # the visit rows without values add nothing to swc_long
+  !any(b3$swc_long$collectDate %in% as.Date(c("2016-06-06", "2016-07-04")))
+)
+# every visit OK: a zero-row record; no samplingImpractical value: no record
+ok_only <- field_d3[1:2, ]
+stopifnot(identical(nrow(build_swc_bundle(lab_d3, ok_only, coords_d3)$built$sampling_impractical), 0L))
+no_col <- build_swc_bundle(lab_d3[setdiff(names(lab_d3), "namedLocation")],
+                           field_d3[setdiff(names(field_d3), c("namedLocation", "samplingImpractical"))],
+                           coords_d3)
+stopifnot(!"sampling_impractical" %in% names(no_col$built),
+          is.character(no_col$swc_long$namedLocation), all(is.na(no_col$swc_long$namedLocation)),
+          identical(no_col$swc_long$value, b3$swc_long$value))
+# The replay inputs reproduce the same bundle, with and without the columns.
+same_build <- function(lab_in, field_in) {
+  rp <- water_refresh_replay_inputs(lab_in, field_in, coords_d3)
+  a <- build_swc_bundle(lab_in, field_in, coords_d3)
+  b <- build_swc_bundle(rp$lab_raw, rp$field_raw, rp$coords)
+  a$built$when <- b$built$when <- NULL
+  identical(a, b)
+}
+stopifnot(same_build(lab_d3, field_d3),
+          same_build(lab_d3[setdiff(names(lab_d3), "namedLocation")],
+                     field_d3[setdiff(names(field_d3), c("namedLocation", "samplingImpractical"))]))
+
+# ---- 5) Replay v4 round trip through the replay verifier ---------------------
+stopifnot(identical(WATER_REFRESH_REVIEW_SCHEMA, "water-refresh-review-v4"),
           "release" %in% WATER_REFRESH_REPLAY_LAB_COLUMNS,
-          "release" %in% WATER_REFRESH_REPLAY_FIELD_COLUMNS)
-fixture <- tempfile("water-replay-v3-")
+          "release" %in% WATER_REFRESH_REPLAY_FIELD_COLUMNS,
+          "namedLocation" %in% WATER_REFRESH_REPLAY_LAB_COLUMNS,
+          all(c("namedLocation", "samplingImpractical") %in% WATER_REFRESH_REPLAY_FIELD_COLUMNS))
+# The round trip carries the D3 columns: lab and field rows with a location, a
+# second laboratory on one replicate, and an impractical field visit.
+lab$namedLocation <- paste0(lab$site, ".AOS.S2")
+lab$laboratoryName[[1]] <- "Second_Lab"
+field$namedLocation <- "SYCA.AOS.S2"
+field$samplingImpractical <- "OK"
+field <- rbind(field, data.frame(site = "SYCA", collectDate = "2026-07-06", waterTemp = NA,
+                                 dissolvedOxygen = NA, specificConductance = NA,
+                                 release = "PROVISIONAL", namedLocation = "SYCA.AOS.S2",
+                                 samplingImpractical = "location dry", stringsAsFactors = FALSE))
+fixture <- tempfile("water-replay-v4-")
 dir.create(file.path(fixture, "scripts"), recursive = TRUE)
 dir.create(file.path(fixture, "data"))
 for (f in c("build_swc_bundle.R", "water_unit_contract.R",
@@ -198,12 +272,19 @@ sha <- paste(rep("c", 40L), collapse = "")
 # The producer's field rows read collectDate as a timestamp; the replay keeps
 # its text, and the rebuild must still agree.
 field_ts <- field
-field_ts$collectDate <- as.POSIXct("2026-08-03 15:20:00", tz = "UTC")
+field_ts$collectDate <- as.POSIXct(paste(field$collectDate, "15:20:00"), tz = "UTC")
 write_water_refresh_review(lab, field_ts, coords, review_dir, source_sha = sha)
 replay_lab <- readRDS(file.path(review_dir, "replay", "lab_raw.rds"))
+replay_field <- readRDS(file.path(review_dir, "replay", "field_raw.rds"))
 stopifnot(identical(sort(unique(replay_lab$release)),
-                    c("PROVISIONAL", "RELEASE-2026")))
+                    c("PROVISIONAL", "RELEASE-2026")),
+          identical(sort(unique(replay_lab$namedLocation)), c("SYCA.AOS.S2", "WALK.AOS.S2")),
+          setequal(replay_field$samplingImpractical, c("OK", "location dry")))
 producer <- build_swc_bundle(lab, field_ts, coords)
+stopifnot(identical(producer$built$sampling_impractical$samplingImpractical, "location dry"),
+          identical(producer$built$sampling_impractical$collectDate, as.Date("2026-07-06")),
+          "Second_Lab | Example_Lab" != producer$swc_long$laboratoryName[1],
+          any(producer$swc_long$laboratoryName %in% "Example_Lab | Second_Lab"))
 saveRDS(producer, file.path(fixture, "data", "neon_swc.rds"))
 run_replay <- function() {
   old <- setwd(fixture); on.exit(setwd(old), add = TRUE)
@@ -214,7 +295,14 @@ run_replay <- function() {
   list(status = attr(out, "status") %||% 0L, text = paste(out, collapse = "\n"))
 }
 ok <- run_replay()
-if (!identical(ok$status, 0L)) stop("Replay verifier rejected a valid v3 candidate:\n", ok$text)
+if (!identical(ok$status, 0L)) stop("Replay verifier rejected a valid v4 candidate:\n", ok$text)
+# A candidate whose sampling locations were altered no longer reproduces.
+moved <- producer
+moved$swc_long$namedLocation[1] <- "SYCA.AOS.S1"
+saveRDS(moved, file.path(fixture, "data", "neon_swc.rds"))
+bad_loc <- run_replay()
+stopifnot(bad_loc$status != 0L,
+          grepl("does not exactly reproduce", bad_loc$text, fixed = TRUE))
 # A candidate whose release summary was altered no longer reproduces.
 altered <- producer
 altered$swc_long$release[altered$swc_long$release == "PROVISIONAL"] <- "RELEASE-2026"
@@ -227,4 +315,4 @@ stopifnot(bad$status != 0L,
           grepl("does not exactly reproduce", bad$text, fixed = TRUE))
 unlink(fixture, recursive = TRUE)
 
-cat("Replicate collapse, release carry, candidate oracles, and replay v3 round trip passed.\n")
+cat("Replicate collapse, release carry, lab/location/impractical carry, candidate oracles, and replay v4 round trip passed.\n")

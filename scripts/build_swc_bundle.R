@@ -83,6 +83,32 @@ water_replicate_values <- function(value, below) {
   if (any(detected)) value[detected] else value[!is.na(value)]
 }
 
+# Visits NEON could not sample (effort audit 2026-12, D3). NEON records them in
+# swc_fieldSuperParent$samplingImpractical; "OK" means sampled. Those rows carry
+# no values, so the field pivot below drops them. This keeps one row per site,
+# date and code (the code verbatim, trimmed) with the number of parent rows.
+# NULL when the input has no samplingImpractical value at all (a cache build, or
+# a bundle from before the column was captured); a zero-row frame when every
+# recorded visit was "OK". The app does not read it: decode the codes by exact
+# token from NEON's variables file before using them.
+water_sampling_impractical <- function(field_raw) {
+  if (is.null(field_raw) || !"samplingImpractical" %in% names(field_raw)) return(NULL)
+  code <- trimws(enc2utf8(as.character(field_raw$samplingImpractical)))
+  code[!is.na(code) & !nzchar(code)] <- NA_character_
+  if (all(is.na(code))) return(NULL)
+  hit <- !is.na(code) & tolower(code) != "ok"
+  d <- tibble(site = as.character(field_raw$site[hit]),
+              collectDate = as.Date(substr(as.character(field_raw$collectDate[hit]), 1, 10)),
+              samplingImpractical = code[hit]) %>%
+    filter(!is.na(site), !is.na(collectDate)) %>%
+    count(site, collectDate, samplingImpractical, name = "n") %>%
+    arrange(site, collectDate, samplingImpractical)
+  out <- as.data.frame(d, stringsAsFactors = FALSE)
+  out$n <- as.integer(out$n)
+  rownames(out) <- NULL
+  out
+}
+
 # Release summary written to built$neon_releases: one row per recorded tag.
 water_release_summary <- function(release, collectDate) {
   keep <- !is.na(release)
@@ -115,6 +141,12 @@ build_swc_bundle <- function(lab_raw, field_raw, coords, partial = FALSE) {
   if (!"laboratoryName" %in% names(lab_raw)) {
     lab_raw$laboratoryName <- NA_character_
   }
+  # Sampling location per source row (NEON namedLocation). Before 2018 a lake's
+  # inlet and outlet samples share a date with the buoy sample and collapse into
+  # one row; the set of locations behind each row is kept (effort audit D3).
+  if (!"namedLocation" %in% names(lab_raw)) {
+    lab_raw$namedLocation <- rep(NA_character_, nrow(lab_raw))
+  }
   # NEON release tag per source row (precompute_neon_data.R); absent for cache
   # builds, in which case the value-quarantine release check is skipped.
   has_release <- "release" %in% names(lab_raw)
@@ -127,6 +159,7 @@ build_swc_bundle <- function(lab_raw, field_raw, coords, partial = FALSE) {
               below = as.character(belowDetectionQF) %in% .below_codes,
               labFlag = as.character(externalLabDataQF),
               laboratoryName = as.character(laboratoryName),
+              namedLocation = as.character(namedLocation),
               release = clean_water_release(release),
               source = "External Lab") %>%
     # Since spring 2022 NEON reports a non-detect with a blank concentration
@@ -134,9 +167,13 @@ build_swc_bundle <- function(lab_raw, field_raw, coords, partial = FALSE) {
     # censoring rates stay honest; drop only blank values that are not NDs.
     filter(!is.na(collectDate), !is.na(value) | below)
 
+  impractical <- water_sampling_impractical(field_raw)
   field_long <- if (!is.null(field_raw) && nrow(field_raw)) {
     if (!"release" %in% names(field_raw)) {
       field_raw$release <- rep(NA_character_, nrow(field_raw))
+    }
+    if (!"namedLocation" %in% names(field_raw)) {
+      field_raw$namedLocation <- rep(NA_character_, nrow(field_raw))
     }
     field_raw %>%
       mutate(collectDate = as.Date(substr(collectDate, 1, 10)),
@@ -152,7 +189,8 @@ build_swc_bundle <- function(lab_raw, field_raw, coords, partial = FALSE) {
                 units = recode(a0, waterTemp = "celsius",
                                dissolvedOxygen = "milligramsPerLiter",
                                specificConductance = "microsiemensPerCentimeter"),
-                below = FALSE, labFlag = NA_character_, release,
+                below = FALSE, labFlag = NA_character_,
+                namedLocation = as.character(namedLocation), release,
                 source = "Field Probe")
   } else tibble()
 
@@ -193,8 +231,9 @@ build_swc_bundle <- function(lab_raw, field_raw, coords, partial = FALSE) {
   # count + spread. belowDetection = every replicate below the detection limit;
   # partialBelow = some but not all. value and value_sd use the detected
   # replicates when any is detected (water_replicate_values). Units are canonical
-  # per analyte, every distinct lab flag is retained, and the one NEON release
-  # tag of the group is carried.
+  # per analyte, every distinct lab flag, laboratory name and sampling location
+  # is retained (" | "-joined, sorted; NA when none was recorded), and the one
+  # NEON release tag of the group is carried.
   swc_long <- raw_long %>%
     group_by(site, collectDate, analyte) %>%
     summarise(value_sd = {                                  # spread BEFORE collapse
@@ -209,6 +248,8 @@ build_swc_bundle <- function(lab_raw, field_raw, coords, partial = FALSE) {
               units = dplyr::first(units),
               source = dplyr::first(source),
               labFlag = collapse_water_lab_flags(labFlag),
+              laboratoryName = collapse_water_lab_flags(laboratoryName),
+              namedLocation = collapse_water_lab_flags(namedLocation),
               release = collapse_water_release(release),
               value = {                                     # collapse LAST
                 used <- water_replicate_values(value, below)
@@ -265,6 +306,7 @@ build_swc_bundle <- function(lab_raw, field_raw, coords, partial = FALSE) {
     n_value_rows_quarantined = quarantine_result$n_rows_quarantined,
     value_quarantine_receipt = quarantine_result$receipt,
     value_quarantine_receipt_sha256 = quarantine_result$receipt_sha256)
+  if (!is.null(impractical)) built$sampling_impractical <- impractical
   if (has_release) {
     built$neon_releases <- water_release_summary(swc_long$release,
                                                  swc_long$collectDate)

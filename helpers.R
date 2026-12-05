@@ -498,66 +498,322 @@ neon_citation_lines <- function(built) {
   out
 }
 
-# Notes a reader of a site's record needs: entries from NEON's DP1.20093.001
-# change log (GET /api/v0/products/DP1.20093.001, changeLogs[]) plus facts
-# measured on the bundle (id "bundle-..."). Every change-log id here is reviewed
-# with a matching disposition in config/neon-product-watch.json, and a test checks
-# it. scope: "site" (the sites listed), "network" (every site) or "analyte" (the
-# analytes listed). Lists are "|"-separated.
-NEON_DATA_NOTES <- tibble::tribble(
-  ~id,              ~scope,    ~sites,                          ~analytes,                                  ~from,        ~to,          ~text,
-  "16402",          "site",    "BARC|SUGG|CRAM|LIRO|PRLA|PRPO", "",                                         "2012-01-01", "2018-01-01", "Until 2018 NEON also sampled this lake's inlet and outlet. Those samples are averaged with the lake samples taken on the same day.",
-  "60906",          "site",    "SYCA",                          "",                                         "2022-01-26", "2022-01-26", "NEON moved this study reach upstream on 2022-01-26, so samples before and after that date come from different stretches of the creek.",
-  "68004",          "site",    "OKSR|TOOK",                     "",                                         "2020-03-23", "2022-12-31", "Quarantine rules at Toolik Field Station cut NEON's field visits from March 2020 through 2022, so this record has fewer samples in those years.",
-  "68005",          "site",    "BLDE",                          "",                                         "2022-06-12", "2022-10-31", "Flooding closed the roads into Yellowstone from 2022-06-12 to 2022-10-31, so no samples were collected here in that window.",
-  "17910",          "network", "",                              "",                                         "2020-03-23", "2021-12-31", "COVID-19 safety rules reduced or cancelled NEON sampling from March 2020 through 2021, so most records thin out in those years.",
-  "16403",          "analyte", "",                              "ANC",                                      "2018-01-01", "2018-01-01", "NEON cut ANC sampling to once a month in 2018.",
-  "bundle-lab-end", "analyte", "",                              "ANC|specificConductance|TSS - Dry Mass",   "2020-03-19", "2020-03-19", "This bundle's values for this analyte end on 2020-03-19.",
-  "37504",          "analyte", "",                              "specificConductance|TSS - Dry Mass",       "2021-03-23", "2021-03-23", "NEON's external lab stopped reporting this analyte in 2021. For conductance, use the field probe's specific conductance, which continues."
-)
-# Rows of NEON_DATA_NOTES that apply to a site and/or a set of analytes; network
-# notes always apply.
-neon_notes_for <- function(site = NULL, analytes = NULL) {
-  n <- NEON_DATA_NOTES
-  in_list <- function(field, keys) vapply(strsplit(field, "|", fixed = TRUE),
-                                          function(x) any(keys %in% x), logical(1))
-  site_hit <- n$scope == "site" & length(site) > 0 & in_list(n$sites, site)
-  an_hit <- n$scope == "analyte" & length(analytes) > 0 & in_list(n$analytes, analytes)
-  n[site_hit | an_hit | n$scope == "network", , drop = FALSE]
+## ---- Sampling notes: one table for every dated note and era break ---------
+# Each row is an entry from NEON's DP1.20093.001 change log (GET
+# /api/v0/products/DP1.20093.001, changeLogs[]) or a fact measured on this
+# bundle (id "bundle-..."). The time-axis marks, the correlation era flag, the
+# map and search medians, the "How this site was sampled" modal, the PDF report
+# and the CSV headers all read this table. Every change-log id has a matching
+# disposition in config/neon-product-watch.json (tests/test_neon_product_watch.R).
+#   site, analyte  "all", or codes separated by "|"
+#   start, end     dates; end is NA for a change that persists
+#   kind           design | gap | site | method
+#   mark           line (dashed line at start) | band (start to end) | none
+#   splits         TRUE for an era break: a correlation whose paired samples fall
+#                  on both sides of it is greyed and labelled "spans the <label>"
+#   median_after   TRUE: site medians on the map and in search use the samples
+#                  from `start` on whenever the date window straddles it
+#   label          at most 40 characters; text is one sentence of at most 30 words
+SAMPLING_NOTES <- local({
+  log_url <- "https://data.neonscience.org/data-products/DP1.20093.001"
+  na_date <- as.Date(NA)
+  tibble::tribble(
+    ~id, ~site, ~analyte, ~start, ~end, ~kind, ~mark, ~splits, ~median_after, ~label, ~text, ~source_label, ~source_url,
+    "37505", "all", "NO3+NO2 - N|NO2 - N|NH4 - N|Ortho - P|TP|TDP",
+      as.Date("2019-07-01"), na_date, "method", "line", TRUE, TRUE,
+      "Jul 2019 lab method change",
+      "From July 2019 NEON froze nutrient samples and analyzed them with more sensitive methods, so detection limits for nitrate, nitrite, ammonium and orthophosphate fell 10 to 100 times.",
+      "NEON change log 37505", log_url,
+    "116804", "all", "Br|Cl|F",
+      as.Date("2017-11-02"), as.Date("2023-10-17"), "method", "band", TRUE, FALSE,
+      "Br, Cl, F read-high window",
+      "NEON reports bromide, chloride and fluoride ran higher and more variable from 2017-11-02 to 2023-10-17, varying by site and laboratory; compare across that window with care.",
+      "NEON change log 116804", log_url,
+    "bundle-fe-mn-2023", "all", "Fe|Mn",
+      as.Date("2023-11-01"), na_date, "method", "line", TRUE, FALSE,
+      "Nov 2023 Fe, Mn detection-limit change",
+      "From November 2023 most iron and manganese samples carry a measured value instead of a below-detection result, and below-detection iron reads near 0.004 mg/L, 8 times the earlier limit.",
+      "Measured in this bundle", NA_character_,
+    "bundle-tss-2023", "all", "TSS",
+      as.Date("2023-11-01"), na_date, "method", "line", TRUE, FALSE,
+      "Nov 2023 TSS detection-limit rise",
+      "From November 2023 TSS below the detection limit is reported at 0.4 to 1 mg/L, against 0.05 mg/L or less before, and about half of samples fall below it.",
+      "Measured in this bundle", NA_character_,
+    "60906", "SYCA", "all",
+      as.Date("2022-01-26"), na_date, "site", "line", TRUE, FALSE,
+      "Jan 2022 study reach move",
+      "NEON moved this study reach upstream in January 2022, so samples before and after the move come from different stretches of the creek.",
+      "NEON change log 60906", log_url,
+    "17910", "all", "all",
+      as.Date("2020-03-23"), as.Date("2021-12-31"), "gap", "band", FALSE, FALSE,
+      "2020 to 2021: COVID, fewer visits",
+      "COVID-19 safety rules reduced or cancelled NEON sampling from March 2020 through 2021, so most records thin out in those years.",
+      "NEON change log 17910", log_url,
+    "68004", "OKSR|TOOK", "all",
+      as.Date("2020-03-23"), as.Date("2022-12-31"), "gap", "band", FALSE, FALSE,
+      "2020 to 2022: Toolik quarantine",
+      "Quarantine rules at Toolik Field Station cut NEON's field visits from March 2020 through 2022, so this record has fewer samples in those years.",
+      "NEON change log 68004", log_url,
+    "68005", "BLDE", "all",
+      as.Date("2022-06-12"), as.Date("2022-10-31"), "gap", "band", FALSE, FALSE,
+      "2022: flood closure, no samples",
+      "Flooding closed the roads into Yellowstone from June to October 2022, so no samples were collected here in that window.",
+      "NEON change log 68005", log_url,
+    "16402", "BARC|SUGG|CRAM|LIRO|PRLA|PRPO", "all",
+      as.Date("2018-01-01"), na_date, "design", "line", FALSE, FALSE,
+      "Inlet and outlet samples end",
+      "Until 2018 NEON also sampled this lake's inlet and outlet, and this app averages those samples with the lake samples taken the same day.",
+      "NEON change log 16402", log_url,
+    "16403", "all", "ANC",
+      as.Date("2018-01-01"), na_date, "design", "none", FALSE, FALSE,
+      "Monthly ANC sampling from 2018",
+      "NEON cut ANC sampling to monthly in 2018 (field titrations); this bundle's external-lab ANC continued at about 26 a year until 2020-03-19.",
+      "NEON change log 16403", log_url,
+    "bundle-lab-end", "all", "ANC|specificConductance|TSS - Dry Mass",
+      as.Date("2020-03-19"), na_date, "design", "none", FALSE, FALSE,
+      "Values end Mar 2020",
+      "This bundle's external-lab values for ANC, lab specific conductance and TSS dry mass end in March 2020.",
+      "Measured in this bundle", NA_character_,
+    "37504", "all", "specificConductance|TSS - Dry Mass",
+      as.Date("2021-03-23"), na_date, "design", "none", FALSE, FALSE,
+      "External lab stopped in 2021",
+      "NEON's external lab stopped reporting lab specific conductance and TSS dry mass in 2021; the field probe's specific conductance continues.",
+      "NEON change log 37504", log_url
+  )
+})
+
+# TRUE where a "|"-separated field is "all" or names any of `keys`.
+.notes_match <- function(field, keys) {
+  vapply(strsplit(field, "|", fixed = TRUE),
+         function(x) identical(x, "all") || any(keys %in% x), logical(1))
 }
 
-# One layout call for every time-axis context mark on a plotly chart, so the
-# marks never overwrite each other (plotly replaces `shapes` wholesale): the
-# dashed 2019-07-01 lab method-change line (when `code` is a method-change
-# analyte and [d1, d2] straddles the date) and a light band over NEON's
-# provisional months (when the bundle records built$provisional_from).
-add_time_context <- function(p, code, d1, d2, built = NULL, color = "#8a949c") {
-  shapes <- list(); notes <- list()
-  if (spans_method_change(code, d1, d2)) {
-    shapes[[length(shapes) + 1]] <- list(
-      type = "line", xref = "x", yref = "paper",
-      x0 = METHOD_CHANGE_DATE, x1 = METHOD_CHANGE_DATE, y0 = 0, y1 = 1,
-      line = list(color = color, width = 1.2, dash = "dash"))
-    notes[[length(notes) + 1]] <- list(
-      x = METHOD_CHANGE_DATE, y = 1, xref = "x", yref = "paper",
-      text = "lab method change", showarrow = FALSE, xanchor = "left",
-      yanchor = "top", xshift = 3, font = list(size = 10, color = color))
+# Rows of SAMPLING_NOTES for a site (or several), optionally limited to rows that
+# concern any of `analytes` and to rows dated inside [from, to] (a persisting
+# change counts when its start falls in the window). site = NULL keeps every
+# site's rows; site = character(0) keeps only the rows for all sites.
+sampling_notes_for <- function(site = NULL, analytes = NULL, from = NULL, to = NULL) {
+  n <- SAMPLING_NOTES
+  keep <- rep(TRUE, nrow(n))
+  if (!is.null(site)) keep <- keep & .notes_match(n$site, site)
+  if (!is.null(analytes)) keep <- keep & .notes_match(n$analyte, analytes)
+  if (!is.null(from) && !is.null(to)) {
+    last <- n$end; last[is.na(last)] <- n$start[is.na(last)]
+    keep <- keep & n$start <= as.Date(to) & last >= as.Date(from)
   }
+  n <- n[keep, , drop = FALSE]
+  n[order(n$start), , drop = FALSE]
+}
+
+# One plain line per note, for CSV headers and the PDF: "Jul 2019 · <text> (<source>)".
+sampling_note_lines <- function(notes) {
+  if (is.null(notes) || !nrow(notes)) return(character(0))
+  paste0(format(notes$start, "%b %Y"), " \u00b7 ", notes$text, " (", notes$source_label, ")")
+}
+
+# Labels of the era breaks (rows with splits = TRUE) that a set of sample dates
+# crosses at `site` for any of `analytes`: dates on both sides of a line's start,
+# or on both sides of either edge of a band. Ordered by date.
+era_breaks_crossed <- function(site, analytes, dates) {
+  dates <- as.Date(dates); dates <- dates[!is.na(dates)]
+  if (length(dates) < 2) return(character(0))
+  n <- sampling_notes_for(if (is.null(site)) character(0) else site, analytes)
+  n <- n[n$splits, , drop = FALSE]
+  if (!nrow(n)) return(character(0))
+  lo <- min(dates); hi <- max(dates)
+  hit <- (lo < n$start & hi >= n$start) |
+    (!is.na(n$end) & lo <= n$end & hi > n$end)
+  n$label[hit]
+}
+# "spans the <first>" plus a count of any others (flags, tiles, the report).
+era_span_text <- function(labels) {
+  if (!length(labels)) return(NA_character_)
+  paste0("spans the ", labels[1],
+         if (length(labels) > 1) sprintf(" (+%d more)", length(labels) - 1L) else "")
+}
+
+# The date from which site medians (map, search) use an analyte's samples: the
+# start of its SAMPLING_NOTES row with median_after = TRUE, else NA.
+median_era_start <- function(analyte) {
+  n <- SAMPLING_NOTES[SAMPLING_NOTES$median_after & SAMPLING_NOTES$site == "all", , drop = FALSE]
+  vapply(as.character(analyte), function(a) {
+    s <- n$start[.notes_match(n$analyte, a)]
+    if (length(s)) as.numeric(max(s)) else NA_real_
+  }, numeric(1), USE.NAMES = FALSE) |> as.Date(origin = "1970-01-01")
+}
+# The date window site medians use: from the era start when [d1, d2] straddles it.
+median_window <- function(analyte, d) {
+  s <- median_era_start(analyte)[1]
+  d <- as.Date(d)
+  if (!is.na(s) && d[1] < s && d[2] >= s) c(s, d[2]) else d
+}
+# The note shown with a site median for an analyte whose medians start at an era.
+MEDIAN_ERA_NOTE <- "Nutrient medians use samples from 2019-07-01 on; NEON's earlier method had detection limits 10 to 100 times higher."
+MONTH_BALANCE_NOTE <- "Each calendar month weighted equally; NEON times about half of stream samples to flow events."
+
+# Median of the monthly medians: each calendar month (pooled across years)
+# weighted equally, so the months NEON samples most (flow events, snowmelt) do
+# not outweigh the rest. Blank-concentration non-detects rank below every
+# reported value, as in nd_median(); NA when the result falls among them.
+mb_median <- function(value, below, dates) {
+  v <- ifelse(is.na(value) & below %in% 1, -Inf, value)
+  keep <- !is.na(v) & !is.na(dates)
+  if (!any(keep)) return(NA_real_)
+  mo <- as.integer(format(as.Date(dates[keep]), "%m"))
+  m <- stats::median(vapply(split(v[keep], mo), stats::median, numeric(1)))
+  if (is.finite(m)) m else NA_real_
+}
+
+# The marks one time chart draws for its sites and analytes within [d1, d2]: a
+# line where a "line" row's start falls inside the window, a band over the part
+# of a "band" row inside it. A gap band wholly inside another gap band that
+# covers every charted site is dropped (OKSR's quarantine covers COVID). One row
+# per mark: type, x0 and x1 (clipped to the window), start and end (the note's
+# own dates), prefix, label and hover text. `prefix_site` names the site before
+# a site-scoped label (the two-site chart).
+time_marks <- function(site, codes, d1, d2, prefix_site = FALSE) {
+  d1 <- as.Date(d1); d2 <- as.Date(d2)
+  out <- data.frame(id = character(), type = character(), x0 = as.Date(character()),
+                    x1 = as.Date(character()), start = as.Date(character()),
+                    end = as.Date(character()), prefix = character(),
+                    label = character(), text = character(),
+                    stringsAsFactors = FALSE)
+  if (length(d1) != 1 || length(d2) != 1 || anyNA(c(d1, d2)) || d2 <= d1) return(out)
+  n <- sampling_notes_for(if (is.null(site)) character(0) else site, codes)
+  n <- n[n$mark %in% c("line", "band"), , drop = FALSE]
+  if (!nrow(n)) return(out)
+  line_in <- n$mark == "line" & n$start > d1 & n$start <= d2
+  band_in <- n$mark == "band" & n$start <= d2 & n$end >= d1
+  n <- n[line_in | band_in, , drop = FALSE]
+  if (!nrow(n)) return(out)
+  covers_all <- .notes_match(n$site, "__none__") |
+    vapply(strsplit(n$site, "|", fixed = TRUE), function(x) all(site %in% x), logical(1))
+  gap <- n$kind == "gap" & n$mark == "band"
+  inside <- vapply(seq_len(nrow(n)), function(i) {
+    gap[i] && any(gap & covers_all & seq_len(nrow(n)) != i &
+                    n$start <= n$start[i] & n$end >= n$end[i])
+  }, logical(1))
+  n <- n[!inside, , drop = FALSE]
+  prefix <- rep("", nrow(n))
+  if (isTRUE(prefix_site) && length(site) > 1) {
+    scoped <- n$site != "all"
+    prefix[scoped] <- vapply(which(scoped), function(i) {
+      s <- intersect(site, strsplit(n$site[i], "|", fixed = TRUE)[[1]])
+      paste0(paste(s, collapse = ", "), " \u00b7 ")
+    }, character(1))
+  }
+  data.frame(id = n$id, type = n$mark,
+             x0 = pmax(n$start, d1),
+             x1 = as.Date(ifelse(n$mark == "band", pmin(n$end, d2), n$start), origin = "1970-01-01"),
+             start = n$start, end = n$end, prefix = prefix,
+             label = paste0(prefix, n$label), text = paste0(n$text, " (", n$source_label, ")"),
+             stringsAsFactors = FALSE)
+}
+
+# The short tag a mark shows on a phone, where a 40-character label would cover
+# the data: the month of a change ("Jul 2019"), the years of a band ("2020-21",
+# with an en dash), "provisional"; the site prefix is kept. The full label then
+# leads the hover text, and every note is listed in "How this site was sampled".
+time_mark_tag <- function(m) {
+  if (!nrow(m)) return(character(0))
+  tag <- ifelse(m$type == "line", format(m$start, "%b %Y"), {
+    y0 <- format(m$start, "%Y"); y1 <- format(m$end, "%Y")
+    ifelse(is.na(m$end) | y0 == y1, y0, paste0(y0, "\u2013", substr(y1, 3, 4)))
+  })
+  tag[m$id == "provisional"] <- "provisional"
+  paste0(m$prefix, tag)
+}
+
+# One layout call for every time-axis mark on a plotly chart, so the marks never
+# overwrite each other (plotly replaces `shapes` wholesale): time_marks() for the
+# charted sites and analytes (a thin dashed line per change, a light band per gap
+# or window, each label carrying its one-sentence note as hover text) and a light
+# band over NEON's provisional months (built$provisional_from). Labels close in
+# time are stacked. A label sits right of its mark unless it would run past the
+# plot's right edge (plotly widens the axis to fit an annotation, which squeezed
+# the data on a phone); then it ends at its band's right edge, or at its line.
+# On a phone (`narrow`) each mark shows its short tag
+# (time_mark_tag) and the hover text starts with the full label.
+add_time_context <- function(p, codes, d1, d2, built = NULL, site = NULL,
+                             color = "#8a949c", prefix_site = FALSE, narrow = FALSE) {
+  d1 <- as.Date(d1); d2 <- as.Date(d2)
+  if (length(d1) != 1 || length(d2) != 1 || anyNA(c(d1, d2)) || d2 <= d1) return(p)
+  m <- time_marks(site, codes, d1, d2, prefix_site)
   pf <- if (!is.null(built)) neon_release_info(built)$provisional_from else NA_character_
-  if (!is.na(pf)) {
-    x0 <- max(as.Date(pf), as.Date(d1)); x1 <- as.Date(d2)
-    if (!is.na(x0) && !is.na(x1) && x1 > x0) {
-      shapes[[length(shapes) + 1]] <- list(
-        type = "rect", xref = "x", yref = "paper", x0 = x0, x1 = x1, y0 = 0, y1 = 1,
-        fillcolor = "rgba(138,148,156,0.12)", line = list(width = 0), layer = "below")
-      notes[[length(notes) + 1]] <- list(
-        x = x0, y = 0, xref = "x", yref = "paper", text = "provisional",
-        showarrow = FALSE, xanchor = "left", yanchor = "bottom", xshift = 3,
-        font = list(size = 10, color = color))
-    }
+  if (!is.na(pf) && as.Date(pf) < d2) {
+    m <- rbind(m, data.frame(id = "provisional", type = "band", x0 = max(as.Date(pf), d1), x1 = d2,
+                             start = as.Date(pf), end = d2, prefix = "",
+                             label = "provisional",
+                             text = "NEON has not yet released these months; values can still change.",
+                             stringsAsFactors = FALSE))
   }
-  if (!length(shapes)) return(p)
+  if (!nrow(m)) return(p)
+  span <- as.numeric(d2 - d1)
+  show <- if (isTRUE(narrow)) time_mark_tag(m) else m$label
+  hover <- if (isTRUE(narrow)) paste0(m$label, ": ", m$text) else m$text
+  # a label is about 6 px per character at 10 px; the plot area is at least ~700
+  # px wide on a desktop (a half-width card) and ~250 px on a phone
+  frac_per_char <- if (isTRUE(narrow)) 6 / 250 else 6 / 700
+  # one annotation per mark, all along the top edge (the bottom edge carries the
+  # rug of blank non-detects); a label that would overlap an earlier one drops
+  # one 14 px step
+  place <- function(idx, top) {
+    level_end <- numeric(0)
+    lapply(idx, function(i) {
+      pos <- as.numeric(m$x0[i] - d1) / span
+      w <- nchar(show[i]) * frac_per_char
+      at <- m$x0[i]
+      right <- FALSE
+      if (pos + w > 0.98) {
+        # it would run past the right edge: end it at the band's right edge, so it
+        # still sits over its band, or for a line at the line itself
+        at_r <- if (m$type[i] == "band") m$x1[i] else m$x0[i]
+        pos_r <- as.numeric(at_r - d1) / span
+        if (pos_r - w >= 0) { right <- TRUE; at <- at_r; pos <- pos_r }
+      }
+      lo <- if (right) pos - w else pos
+      hi <- if (right) pos else pos + w
+      lev <- which(level_end + 2 * frac_per_char < lo)[1]   # two characters apart
+      if (is.na(lev)) lev <- length(level_end) + 1L
+      level_end[lev] <<- hi
+      list(x = at, y = if (top) 1 else 0, xref = "x", yref = "paper",
+           yshift = if (top) -14 * (lev - 1) else 14 * (lev - 1),
+           text = show[i], hovertext = hover[i], showarrow = FALSE,
+           xanchor = if (right) "right" else "left", yanchor = if (top) "top" else "bottom",
+           xshift = if (right) -3 else 3, font = list(size = 10, color = color),
+           hoverlabel = list(bgcolor = "#ffffff", font = list(color = "#16243a", size = 12)))
+    })
+  }
+  lines <- which(m$type == "line"); bands <- which(m$type == "band")
+  shapes <- c(
+    lapply(bands, function(i) list(
+      type = "rect", xref = "x", yref = "paper", x0 = m$x0[i], x1 = m$x1[i], y0 = 0, y1 = 1,
+      fillcolor = "rgba(138,148,156,0.12)", line = list(width = 0), layer = "below")),
+    lapply(lines, function(i) list(
+      type = "line", xref = "x", yref = "paper", x0 = m$x0[i], x1 = m$x0[i], y0 = 0, y1 = 1,
+      line = list(color = color, width = 1.2, dash = "dash"))))
+  notes <- place(order(m$x0), top = TRUE)
   plotly::layout(p, shapes = shapes, annotations = notes)
+}
+
+# Break a series' connecting line where a gap band (kind "gap") lies wholly
+# between two consecutive samples: one row with y = NA is inserted there, which
+# plotly draws as a break, so no line crosses a gap. `d` holds one series.
+break_at_gaps <- function(d, site, codes, x = "collectDate", y = "value") {
+  if (is.null(d) || nrow(d) < 2) return(d)
+  g <- sampling_notes_for(site, codes)
+  g <- g[g$kind == "gap" & !is.na(g$end), , drop = FALSE]
+  if (!nrow(g)) return(d)
+  d <- d[order(d[[x]]), , drop = FALSE]
+  t <- as.Date(d[[x]])
+  k <- which(vapply(seq_len(length(t) - 1L),
+                    function(i) any(t[i] < g$start & t[i + 1L] > g$end), logical(1)))
+  if (!length(k)) return(d)
+  brk <- d[k, , drop = FALSE]
+  brk[[y]] <- NA
+  brk[[x]] <- t[k] + 1
+  out <- dplyr::bind_rows(d, brk)
+  out[order(out[[x]]), , drop = FALSE]
 }
 
 # HTML for one pinned card (www/pincards.js reads it from a point's customdata).
@@ -789,16 +1045,9 @@ safe_plotly <- function(expr, mode = "light") {
 
 ## ---- Real computations ---------------------------------------------------
 
-# NEON nutrient method change (changeLog 2021-12-03): from 2019-07-01 these
-# analytes moved to frozen samples with lower detection limits, so a series
-# spanning the date mixes two detection regimes. Charts mark the boundary.
-METHOD_CHANGE_2019 <- c("NO3+NO2 - N", "NO2 - N", "NH4 - N", "Ortho - P", "TP", "TDP")
-METHOD_CHANGE_DATE <- as.Date("2019-07-01")
-# TRUE when `code` is a method-change analyte and [d1, d2] straddles the date.
-spans_method_change <- function(code, d1, d2) {
-  isTRUE(code %in% METHOD_CHANGE_2019) && isTRUE(d1 < METHOD_CHANGE_DATE) &&
-    isTRUE(d2 >= METHOD_CHANGE_DATE)
-}
+# Method, detection-limit and site changes (the July 2019 nutrient method change
+# among them) are rows of SAMPLING_NOTES with splits = TRUE; era_breaks_crossed()
+# reads them for the charts, the correlation screen and the report.
 # Does a series mix detection-limit eras? TRUE when one calendar year is >= 50%
 # below detection while another is <= 10% (a DL regime change, e.g. Br), or the
 # whole window is > 25% below detection. Then a fitted trend partly tracks the
@@ -898,9 +1147,16 @@ spearman_ci <- function(rho, n, n_eff = NA_real_, min_n = 8, level = 0.95) {
 # network-wide censor_map is only the fallback when bdl_site is NULL.
 # wide_site must keep its collectDate column for the bdl_site alignment
 # (a Date column is non-numeric, so it never enters the screened analytes).
+# site (effort audit 2026-12, D1): with collectDate present, a pair whose paired
+# samples fall on both sides of an era break in SAMPLING_NOTES (for either
+# analyte, or for the site) gets spans_era = TRUE and era = "spans the <label>":
+# a step in both series at a method, detection-limit or site change makes a
+# correlation of its own (WALK nitrite vs ammonium: rho 0.57 across July 2019,
+# 0.00 before and 0.09 after). The app greys those rows; `reliable` keeps its
+# n and censoring meaning, which the Predictor reads.
 correlation_table <- function(wide_site, main, method = c("spearman","pearson"),
                               min_n = 8, censor_map = NULL, censor_thresh = 0.25,
-                              bdl_site = NULL) {
+                              bdl_site = NULL, site = NULL) {
   method <- match.arg(method)
   if (is.null(wide_site) || !main %in% names(wide_site)) return(NULL)
   m <- suppressWarnings(as.numeric(wide_site[[main]]))
@@ -948,10 +1204,13 @@ correlation_table <- function(wide_site, main, method = c("spearman","pearson"),
     } else {
       pb <- pct_bdl(a); pbm <- pct_bdl(main); pba <- pct_bdl(a)
     }
+    eras <- if ("collectDate" %in% names(wide_site))
+      era_breaks_crossed(site, c(main, a), wide_site$collectDate[ok]) else character(0)
     tibble(code = a, display = analyte_display(a), n = n,
            pearson = pe, spearman = sp, p_pearson = pp, p_spearman = ps, ties = ties,
            acf1 = ac, acf_main = rx, acf_partner = ry,
-           pct_below = pb, pct_below_main = pbm, pct_below_partner = pba)
+           pct_below = pb, pct_below_main = pbm, pct_below_partner = pba,
+           spans_era = length(eras) > 0, era = era_span_text(eras))
   })
   out <- bind_rows(rows)
   if (!nrow(out)) return(out)
@@ -978,8 +1237,11 @@ correlation_table <- function(wide_site, main, method = c("spearman","pearson"),
            reliable = n >= min_n & !heavy_censor,
            flag = dplyr::case_when(
              n < min_n            ~ sprintf("insufficient (n=%d)", n),
+             heavy_censor & spans_era ~ paste0(censor_flag(pct_below, pct_below_main,
+                                                    pct_below_partner, censor_thresh), "; ", era),
              heavy_censor         ~ censor_flag(pct_below, pct_below_main,
                                                     pct_below_partner, censor_thresh),
+             spans_era            ~ era,
              coef >=  0.7         ~ "strong +",
              coef <= -0.7         ~ "strong −",
              abs(coef) >= 0.4     ~ "moderate",

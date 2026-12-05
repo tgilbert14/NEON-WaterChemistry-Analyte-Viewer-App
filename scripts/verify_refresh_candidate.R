@@ -395,20 +395,42 @@ finite_or_na <- function(x, f) {
 }
 expected_search_gated <- expected_search_long |>
   dplyr::filter(!implausible)
+# The era-restricted (*_post) and month-balanced (median_mb) columns follow the
+# SAMPLING_NOTES median_after rows in helpers.R (effort audit 2026-12, D1 and D4).
+expected_era_tbl <- tibble::tibble(
+  analyte = sort(unique(as.character(expected_search_gated$analyte)))
+)
+expected_era_tbl$era_start <- helper_env$median_era_start(expected_era_tbl$analyte)
 expected_per_site <- expected_search_gated |>
-  dplyr::mutate(year = as.integer(format(collectDate, "%Y"))) |>
+  dplyr::left_join(expected_era_tbl, by = "analyte") |>
+  dplyr::mutate(year = as.integer(format(collectDate, "%Y")),
+                in_era = is.na(era_start) | collectDate >= era_start) |>
   dplyr::group_by(analyte, site) |>
   dplyr::summarise(
     .groups = "drop",
+    has_era = !is.na(era_start[1]),
+    median_mb = helper_env$mb_median(value[in_era], belowDetection[in_era],
+                                     collectDate[in_era]),
+    median_post = if (has_era) helper_env$nd_median(
+      value[in_era], belowDetection[in_era]) else NA_real_,
+    mean_post = if (has_era) finite_or_na(value[in_era], base::mean) else NA_real_,
+    n_post = if (has_era) sum(in_era) else NA_integer_,
+    pct_below_post = if (has_era && any(in_era))
+      sum(belowDetection[in_era] == 1, na.rm = TRUE) / sum(in_era) else NA_real_,
+    year_min_post = if (has_era && any(in_era))
+      base::min(year[in_era]) else NA_integer_,
     n = dplyr::n(),
-    mean = finite_or_na(value, mean),
+    mean = finite_or_na(value, base::mean),
     median = helper_env$nd_median(value, belowDetection),
-    min = finite_or_na(value, min),
-    max = finite_or_na(value, max),
+    min = finite_or_na(value, base::min),
+    max = finite_or_na(value, base::max),
     n_below = sum(belowDetection == 1, na.rm = TRUE),
-    year_min = suppressWarnings(min(year, na.rm = TRUE)),
-    year_max = suppressWarnings(max(year, na.rm = TRUE))
+    year_min = suppressWarnings(base::min(year, na.rm = TRUE)),
+    year_max = suppressWarnings(base::max(year, na.rm = TRUE))
   ) |>
+  dplyr::select(analyte, site, n, mean, median, min, max, n_below, year_min,
+                year_max, median_mb, median_post, mean_post, n_post,
+                pct_below_post, year_min_post) |>
   dplyr::mutate(pct_below = ifelse(n > 0, n_below / n, NA_real_)) |>
   dplyr::left_join(
     bundle$sites_meta |>
@@ -526,7 +548,26 @@ need(identical(index$built$runtime_unit_policy, WATER_UNIT_POLICY) &&
        identical(index$built$runtime_unit_exclusion_sha256,
                  water_unit_receipt_sha256(runtime_result$excluded)),
      "Search index runtime-unit receipt disagrees with the source bundle.")
-need(identical(index$per_site, expected_per_site),
+# The per-site table is compared by content: every non-numeric column, the NA
+# positions and the integer columns must be identical; doubles must agree within
+# 1e-9 of their size. R averages in long double on Linux x86 and in double on
+# Apple silicon, so an index built on a Mac differs from a Linux recomputation
+# in the last digits (up to 2e-11 on a mean) with nothing wrong, and an exact
+# test could only be met by files built in CI.
+same_per_site <- function(a, b, tol = 1e-9) {
+  if (!is.data.frame(a) || !is.data.frame(b) || !identical(dim(a), dim(b)) ||
+      !identical(names(a), names(b)) || !identical(class(a), class(b))) return(FALSE)
+  for (n in names(a)) {
+    x <- a[[n]]; y <- b[[n]]
+    if (is.double(x) && is.double(y) && !inherits(x, "Date") && !inherits(x, "POSIXct")) {
+      if (!identical(is.na(x), is.na(y)) || !identical(attributes(x), attributes(y))) return(FALSE)
+      ok <- !is.na(x)
+      if (any(ok) && any(abs(x[ok] - y[ok]) > tol * pmax(1, abs(y[ok])))) return(FALSE)
+    } else if (!identical(x, y)) return(FALSE)
+  }
+  TRUE
+}
+need(same_per_site(index$per_site, expected_per_site),
      paste0(
        "Search index per-site rows differ from independent recomputation ",
        "of values, statistics, years, metadata, labels, units, or ordering."
