@@ -118,17 +118,18 @@ its sample size.
 - **Product:** NEON [Chemical properties of surface water, DP1.20093.001](https://data.neonscience.org/data-products/DP1.20093.001),
   external-lab grab samples plus the field-probe readings (specific conductance, dissolved oxygen,
   water temperature) taken with them.
-- **The bundle on `main`:** 216,769 measurements of 34 analytes at 34 aquatic sites, 2012-01-31 to
-  2026-10-07. It was built on 2026-10-26 and merged on 2026-10-28 (PR #26). The app's landing
-  view prints "Data through" from the bundle itself.
+- **The bundle:** 34 analytes at NEON's 34 aquatic sites from 2012-01-31 on, one row per site,
+  sample date and analyte (replicates averaged), refreshed through a reviewed monthly PR. The
+  app's landing view prints "Data through" and its footer prints the access date, both read from
+  the bundle. The build of 2026-10-26 (PR #26) held 216,769 rows through 2026-10-07.
 - **Release:** rows from 2012-01-31 to 2024-12-18 are `RELEASE-2026`
   ([doi:10.48443/7b2c-ga32](https://doi.org/10.48443/7b2c-ga32)); rows from 2025-01-06 on are
   `PROVISIONAL` and can still change. The fetch is not pinned to one release: pinning
   `RELEASE-2026` would drop every provisional month (owner decision of 2026-10-26, recorded in
   [docs/project-status.md](docs/project-status.md)). Every row carries its release tag, and the
   tidy CSV and pin cards show it.
-- **Cite NEON** (the app prints these lines in its footer, the About panel, both CSV exports and
-  the PDF report):
+- **Cite NEON** with the lines the app prints in its footer, the About panel, both CSV exports and
+  the PDF report, which carry the current access date. From the build of 2026-10-26:
 
   > NEON (National Ecological Observatory Network). Chemical properties of surface water
   > (DP1.20093.001), RELEASE-2026. https://doi.org/10.48443/7b2c-ga32. Dataset accessed from
