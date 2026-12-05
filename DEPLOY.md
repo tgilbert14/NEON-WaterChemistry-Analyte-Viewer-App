@@ -39,10 +39,14 @@ files, and the package records by name, version and source. After changing a pub
 `node ci/manifest.mjs fix` (no R needed) or `Rscript --vanilla scripts/write_manifest.R`, and
 commit `manifest.json` with the change. `bash ci/local.sh` runs the same steps before you push.
 
-The refresh workflow also runs on pull requests: it restores the exact locked graph on Ubuntu
-22.04 with R 4.5.2, cold-boots the runtime files, requires the readiness marker, page title and
-`lang="en"` over HTTP, and drives the local app in Chromium
-(`scripts/connect_runtime_smoke.sh --browser`, which runs `scripts/browser_smoke.mjs`). After a
+`ci/test.sh`, inside `check`, also rebuilds the search index and codebook and compares their
+content with the committed files, runs `scripts/verify_refresh_candidate.R` against the previous
+commit's bundle (Linux only), and cold-boots exactly the runtime files in `manifest.json`: it
+requires the readiness marker, page title and `lang="en"` over HTTP and drives the local app in
+Chromium (`scripts/connect_runtime_smoke.sh --browser`, which runs `scripts/browser_smoke.mjs`).
+It runs on `check`'s package library; the exact versions in `manifest.json` are restored and
+required (`--require-exact-packages`) only by the scheduled refresh's `connect_cold_start` job.
+The refresh workflow runs on its schedule and by hand only, never on a pull request. After a
 push to `main`, the `live` workflow (`ci/live.sh`) waits for Connect Cloud to serve that
 commit's runtime receipt, rejects Posit host error pages, runs the same browser smoke against the
 live URL, and opens or updates a production-health issue on failure.
