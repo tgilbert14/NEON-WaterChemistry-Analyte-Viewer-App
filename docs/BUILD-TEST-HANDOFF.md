@@ -29,6 +29,16 @@
   lanes shared the publisher's concurrency group, so a PR push could cancel a
   week-1 scheduled run waiting its turn (GitHub keeps one pending run per
   group).
+- Caught by the final `--browser` smoke, which runs the app under LANG=C: the
+  new label wrapping crashed the REDB Seasonal pattern chart there ("'split'
+  string 1 is invalid UTF-8", a " · " typed in `helpers.R` is unmarked while a
+  title built in `app.R` is marked UTF-8). `wrap_plotly_label()` now works in
+  UTF-8 in any locale, and `tests/test_plotly_label_wrap.R` checks it in a
+  child R under LC_ALL=C (it fails on the old helper). The local walks ran in
+  the Mac's default locale and the live app runs in a UTF-8 one (it draws
+  "µS/cm"), so neither showed it. Under LANG=C, `main` and this branch both
+  draw "<c2><b5>S/cm" in desktop axis titles (`source("helpers.R")` reads the
+  file in the native encoding); that is the smoke's locale, not production's.
 - Removed, each grepped across the repo first (the commit bodies list the
   proof): `.navbar` CSS and keyframes (`page_fillable()` renders no navbar),
   `mascotCheer()`, `.load-spin`, `output$map_footer` (no `uiOutput` for it),
@@ -45,7 +55,7 @@
   number with its definition and caveat, the data, local commands, refresh
   and deploy, layout and the suite. `DEPLOY.md` now names the eight runtime
   files (it said six).
-- Gates on the branch head: R parse (36 files), the 14 tests in `tests/`,
+- Gates on the branch head: R parse (37 files), the 15 tests in `tests/`,
   actionlint, shellcheck, `node scripts/check_cover.mjs`, `node --check` on
   the scripts, the Playwright pin, `git diff --check`, the README's
   cold-boot smoke on port 7418 and the same smoke with `--browser` all pass.
