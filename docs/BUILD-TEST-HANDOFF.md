@@ -1,5 +1,64 @@
 # Build, test, and handoff record
 
+## 2026-12-06 MST - ready waits for the band, focus moves to it, and a phone keeps every flush
+
+- Branch `fix/ready-and-focus` from `main` `2d470dd`, a draft pull request.
+  Four follow-ups to the tab fix below, and one bug they turned up.
+- Search "Go to site": the button raised the working veil, and the idle Shiny
+  sends just before the flush with the switch to Overview cleared it, so a tab
+  chosen then was switched back (0 of 5 kept on `main`, 5 of 5 here).
+  `enter_site()` now sends `wcVeilHold` at once, ahead of that idle, and the
+  idle listener leaves a held veil alone.
+- Ready before the band: on `main` every load said ready before the context
+  band named the new site (0 of 15: cold loads had no band yet, the others
+  still named the old site; 15 of 15 here). The hold ends only when the reveal
+  callback has sent `wcVeilFlushed`, the band names the site (a
+  MutationObserver on `#context_band`), and the server has answered a ping
+  from `session$onFlushed()`. No timer beyond the existing 30 s safety.
+- Focus: when the hold ends, focus goes to `#context_band .context-band`
+  (tabindex -1, no scroll): 0 of 14 loads on `main`, 14 of 14 here. The
+  uiOutput container `#context_band` has `display: contents` and cannot take
+  focus. A person on a visible control outside the splash and the map popup
+  keeps their focus (the Compare tab link: kept on both).
+- The picker marker that sometimes did not show (the popup's Explore button
+  gone): the app, not the probe. `narrow()` was a reactive over `client_w`,
+  which the browser sends on every resize, including the kickMaps sends and
+  the tab-shown nudge, so the marker observer cleared and redrew the markers
+  about 0.8 s and 1.2 s after Change site, closing a popup opened in that
+  second. `narrow()` now reads a reactiveVal that changes only when the width
+  crosses 700 px. Popup lost in 3 of 10 sessions on `main`, 0 of 10 here (30
+  popup switches); a popup opened 300 ms after Change site was closed 2.5 s
+  later on `main` at 1440 and 390 px, and stays open here.
+- Found on the way, on a phone: the message that brings a new site's date
+  window also reports the splash's `map_hint` as hidden. `dates_owner` was set
+  after the outputs had run in that flush, so `map_hint` was invalidated again
+  while suspended, Shiny sent its earlier value, and Shiny's client refused the
+  whole flush ("unexpected state of 'invalidated'"). The band, the summary
+  strip, the card caption and the Overview scope stayed on the site just left,
+  greyed as recalculating: 4 of 4 first sessions at 390 px on `main` (0 of 2 at
+  1440 px). Both reactiveVal setters (`dates_owner`, `narrow_now`) now run at
+  priority 100, ahead of the outputs: 4 of 4 first sessions ok, no console
+  errors, and a Shiny trace shows `map_hint` run once in that flush. Without
+  that change the hold above would have kept the veil up for 30 s on that path.
+- Checks: `tests/test_tab_after_load.R` adds parse-tree and veil-script checks
+  for the hold, the ping, the focus move, `narrow()` and the two priorities; it
+  fails on `main` and on each of 18 mutations. `scripts/check_tab_after_load.mjs`
+  now makes a cold, an in-session and a Search load per site and requires the
+  tab kept, the band naming the site and focus on the band (or kept on the
+  Compare tab link) at ready; the first site runs at 390 px, so run it against
+  a freshly started app. `main` 15 of 15 fail, this branch 15 of 15 pass, and
+  this branch without the priorities fails the phone's in-session load.
+- Measured on this Mac (R 4.5.2, shiny 1.14.0, Playwright 1.62.1 Chromium),
+  `main` against this branch: ready comes later, because it now waits for the
+  band (cold 0.46 to 0.96 s on `main`, 0.95 to 1.53 s here; in session 0.04 to
+  0.09 s, 0.2 to 0.28 s; Search 0.01 to 0.02 s, 0.12 to 0.15 s). Plot outputs
+  sent more than once in the 2.5 s after a tab switch: 11 to 5 at 1440 px and
+  10 to 4 at 390 px (the rest are the Predictor and Search outputs). Unchanged
+  on both: 12 widgets across the 9 tabs, none at 0 width, 7 Plotly charts
+  drawn, at 1440 and 390 px; `?site=` kept; 34 picker markers; no console
+  errors; the phone scroll to the tabs. `scripts/browser_smoke.mjs` passes
+  against the local app.
+
 ## 2026-12-06 MST - a tab chosen as a site finishes loading stays chosen
 
 - Branch `fix/ready-after-flush` from `main` `a6429c7`, a draft pull request.

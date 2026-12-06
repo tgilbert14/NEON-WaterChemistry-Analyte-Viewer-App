@@ -86,3 +86,74 @@ nested <- Filter(function(a) is_flushed(a) && !identical(a, flushed), off[[1]]$p
 if (!isTRUE(nested[[1]]$once)) stop("enter_site(): the nested session$onFlushed() needs once = TRUE", call. = FALSE)
 
 cat("Tab-after-load guard passed: the reveal waits for the flush, and a same-site load raises and clears the veil.\n")
+
+# 2026-12-06: the veil still cleared at the idle Shiny sends just before a flush.
+# A Search "Go to site" click raised it, and that idle cleared it before the
+# switch to Overview landed (a tab chosen then was switched back); and every
+# load said ready before the context band named the new site. A site load now
+# holds the veil: enter_site() sends wcVeilHold at once (before that idle), the
+# reveal callback sends wcVeilFlushed, the browser waits for the band to name the
+# site, pings, and the server answers from session$onFlushed(); the idle listener
+# leaves a held veil alone. At the end, focus goes to the band unless the person
+# is on a visible control. And narrow() changes only with phone versus desktop:
+# as a plain reactive over client_w it re-ran the picker's marker redraw on every
+# synthetic resize, closing a popup opened in the second after "Change site".
+# The ready signal now waits for the band, which showed a phone bug: a flush
+# Shiny's client refused left the band on the old site (see the last check).
+deparsed <- function(e) paste(deparse(e, width.cutoff = 500L), collapse = " ")
+is_runjs_with <- function(js) function(e) fn_name(e) %in% c("shinyjs::runjs", "runjs") &&
+  grepl(js, deparsed(e), fixed = TRUE)
+i_hold <- which(vapply(stmts, function(s) is.call(s) && is_runjs_with("wcVeilHold(")(s), logical(1)))
+if (length(i_hold) != 1L || i_hold > i_nav)
+  stop("enter_site(): send wcVeilHold once, at once and before nav_select(\"main_tabs\", ...), so it beats the idle before the flush", call. = FALSE)
+if (length(find(flushed, is_runjs_with("wcVeilFlushed("))) != 1L)
+  stop("enter_site(): the reveal callback must tell the browser the switch has landed (wcVeilFlushed)", call. = FALSE)
+pings <- find(exprs, function(e) fn_name(e) == "observeEvent" && length(e) >= 3L &&
+                identical(deparsed(e[[2]]), "input$wc_ready_ping"))
+if (length(pings) != 1L || length(find(pings[[1]]$call[[3]], function(e) is_flushed(e) &&
+                                       length(find(e, is_runjs_with("wcVeilPong("))) == 1L)) != 1L)
+  stop("app.R: answer input$wc_ready_ping with wcVeilPong from session$onFlushed(), after the flush", call. = FALSE)
+
+src <- paste(readLines(file.path(repo_root, "app.R"), warn = FALSE, encoding = "UTF-8"), collapse = "\n")
+js_rules <- c(
+  "the shiny:idle listener must leave a held veil alone" =
+    "shiny:idle', function\\(\\)\\{ if \\(window\\.wcVeilOff && !window\\.wcHold\\) wcVeilOff\\(\\);",
+  "wcVeilOff() must end a hold (the 30 s safety ends it too)" =
+    "function wcVeilOff\\(\\)\\{ wcHold=null;",
+  "the hold must wait for the context band to name the site" =
+    "function wcVeilSettle\\(\\)\\{\\s*if\\(!wcHold \\|\\| !wcHold\\.flushed \\|\\| wcHold\\.ping \\|\\| !wcBandNames\\(wcHold\\.site\\)\\) return;",
+  "wcBandNames() must read the band's site code" =
+    "function wcBandNames\\(site\\)\\{ var c=document\\.querySelector\\('#context_band \\.cb-site-code'\\);",
+  "a MutationObserver on the band must call wcVeilSettle()" =
+    "getElementById\\('context_band'\\);[^}]*MutationObserver\\(function\\(\\)\\{ if \\(window\\.wcVeilSettle\\) wcVeilSettle\\(\\); \\}\\)",
+  "the pong must clear the veil, then move focus" =
+    "function wcVeilPong\\(n\\)\\{ if\\(!wcHold \\|\\| wcHold\\.ping!==n\\) return; wcVeilOff\\(\\); wcFocusBand\\(\\); \\}",
+  "focus goes to the band's own div (its output container has display: contents)" =
+    "function wcFocusBand\\(\\)\\{\\s*var b=document\\.querySelector\\('#context_band \\.context-band'\\);",
+  "focus stays on a visible control outside the splash" =
+    "a\\.getClientRects\\(\\)\\.length>0 && !\\(a\\.closest && \\(a\\.closest\\('#splash'\\)",
+  "the focus move must not scroll" = "b\\.focus\\(\\{preventScroll:true\\}\\)")
+for (rule in names(js_rules))
+  if (!grepl(js_rules[[rule]], src, perl = TRUE)) stop("app.R veil script: ", rule, call. = FALSE)
+
+narrow_def <- find(exprs, function(e) fn_name(e) %in% c("<-", "=") && identical(e[[2]], as.name("narrow")))
+if (length(narrow_def) != 1L || grepl("reactive(", deparsed(narrow_def[[1]]$call[[3]]), fixed = TRUE) ||
+    !grepl("narrow_now <- reactiveVal(", src, fixed = TRUE) ||
+    !grepl("observeEvent(input$client_w, narrow_now(", src, fixed = TRUE))
+  stop("app.R: narrow() must change only with phone versus desktop (a reactiveVal set from input$client_w), ",
+       "not re-run its readers on every resize event", call. = FALSE)
+
+# An observer that sets a reactiveVal the outputs read runs before the outputs
+# (priority above 0). Run after them, it invalidated outputs that had just run in
+# the same flush; on a phone the splash's map_hint, hidden in the same message,
+# was then sent with its earlier value, and Shiny's client refused the whole
+# flush, leaving the band and the Overview on the site just left.
+for (rv in list(c("input$dates", "dates_owner"), c("input$client_w", "narrow_now"))) {
+  obs <- find(exprs, function(e) fn_name(e) == "observeEvent" && length(e) >= 3L &&
+                identical(deparsed(e[[2]]), rv[[1]]) && grepl(paste0(rv[[2]], "("), deparsed(e[[3]]), fixed = TRUE))
+  prio <- if (length(obs) == 1L) obs[[1]]$call$priority else NULL
+  if (!is.numeric(prio) || length(prio) != 1L || !(prio > 0))
+    stop("app.R: observeEvent(", rv[[1]], ", ", rv[[2]], "(...)) must run before the outputs (priority above 0)", call. = FALSE)
+}
+
+cat("Ready-hold guard passed: the hold beats the idle, waits for the band and a ping, focus goes to the band, narrow() changes only on a real switch, and the reactiveVal setters run before the outputs.\n")
