@@ -1384,6 +1384,20 @@ drv_lines <- function(test, response) {
   clim_utf8(climate_card_lines(test, w[["noun"]], w[["plural"]]))
 }
 
+# What a card with no stated driver waits for, for the detail window: the
+# card's own sentence, built the same way from the table's waiting_for
+# ("Waiting for NEON discharge and storm dates."). NULL when the card has a
+# stated driver or the table gives no wait. A site's own lead can stand over a
+# setting's no-driver row (CRAM's DOC), so the test's none row alone does not
+# make a no-driver card: as in climate_card_lines(), a lead link decides.
+drv_none_wait <- function(test) {
+  if (!is.null(test$links) && any(test$links$role %in% "lead")) return(NULL)
+  nn <- test$none
+  wait <- if (is.null(nn)) NULL else nn$waiting_for %||% NULL
+  if (is.null(wait) || !nzchar(wait[[1]])) return(NULL)
+  clim_utf8(sprintf("Waiting for %s.", sub("\\.$", "", wait[[1]])))
+}
+
 # Every water year with a value paired with the expected main driver, thin ones
 # included and marked (the scatter draws them hollow; the test never sees them).
 # NULL when the card states no driver or no year pairs yet.

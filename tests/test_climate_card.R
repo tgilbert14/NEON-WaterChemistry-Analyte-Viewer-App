@@ -3,7 +3,8 @@
 # data/driver_priors.csv) and the committed feed (data/annual_signals.rds):
 #   - which yearly response each site offers, the switch sites, and the one the
 #     card opens on (the analyte on screen where it has a card, else conductance);
-#   - the stated drivers at SYCA, the "no driver" cards at BLWA, PRPO, CUPE and GUIL;
+#   - the stated drivers at SYCA, the "no driver" cards at BLWA, PRPO, CUPE and GUIL,
+#     and on every no-driver card the detail window's wait, the card's own sentence;
 #   - one design era: SYCA from the reach move, CRAM's DOC from 2019, and the
 #     detail's list of water years left out giving each reason;
 #   - no r and no fit line under six water years, thin years never tested;
@@ -61,6 +62,10 @@ check(grepl("observeEvent(list(input$site, main_a()), {", app_src, fixed = TRUE)
         grepl("def <- drv_default_response(off, main_a())", app_src, fixed = TRUE) &&
         grepl("selected = drv_default_response(off, isolate(main_a()))", app_src, fixed = TRUE),
       "app.R no longer opens the card on the analyte on screen (drv_default_response with main_a())")
+# the detail window of a card with no stated driver prints what it waits for
+check(grepl("none_wait <- drv_none_wait(t)", app_src, fixed = TRUE) &&
+        grepl("if (!is.null(none_wait)) tags$p(class = \"drv-none-wait\", none_wait)", app_src, fixed = TRUE),
+      "app.R no longer prints a no-driver card's wait in the detail window (drv_none_wait)")
 
 # ---- every card ------------------------------------------------------------------
 cards <- list()
@@ -86,8 +91,12 @@ for (cd in cards) {
   if (is.null(lead) || !nrow(lead)) {
     check(identical(cd$lines$tier, "none") && grepl("^No weather driver is stated for ", cd$lines$driver) &&
             grepl("^Waiting for ", cd$lines$caveat), sprintf("%s: a site with no driver says so and what it waits for", where))
+    # the detail window says the same: the card's own sentence
+    check(identical(drv_none_wait(cd$test), cd$lines$caveat),
+          sprintf("%s: the detail does not repeat the card's wait (%s)", where, drv_none_wait(cd$test) %||% "nothing"))
     next
   }
+  check(is.null(drv_none_wait(cd$test)), sprintf("%s: a card with a stated driver has a no-driver wait", where))
   # no r under six water years, and the card counts what it has
   if (lead$n < 6) {
     check(!any(grepl("r = ", ln, fixed = TRUE, useBytes = TRUE)) && all(is.na(links$r[links$n < 6])),

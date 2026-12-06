@@ -35,6 +35,14 @@
   conductance state no driver with the storm-dates wait; no card keeps a
   2026-12-2 sentence. With the 2026-12-2 files in place the new test stops at
   CUPE, and 29 cards carry an old sentence.
+- The detail window of a card with no stated driver now says what it waits
+  for, in the card's own sentence ("Waiting for NEON discharge and storm
+  dates."), below the reason (`drv_none_wait()` in `helpers.R`, the lead's
+  decision on this pull request). A site's own lead can stand over its
+  setting's no-driver row (CRAM's DOC), so a lead link decides, as on the
+  card. The card test checks that each of the 11 no-driver cards gets the
+  card's sentence, that the cards with a stated driver get none, and that
+  `app.R` prints it.
 - Card fit at 390 px (Playwright, 390 by 844, Chromium): the card is 353 px
   wide and 313 to 417 px tall at the six sites below; COMO, with "A record
   this short ..." and the snow caveat, is the tallest. The longest caveat the

@@ -2519,6 +2519,9 @@ server <- function(input, output, session) {
     t <- st$test; ln <- st$lines; s <- st$site; w <- DRV_WORDS[[st$response]]
     pri <- clim_utf8(t$priors); lead <- pri[pri$tier == "lead", , drop = FALSE]
     why <- if (nrow(lead)) lead[1, ] else if (!is.null(t$none)) as.data.frame(clim_utf8(t$none), stringsAsFactors = FALSE) else NULL
+    # a card with no stated driver: the detail repeats the card's own sentence on
+    # what it waits for (the same sentence, built the same way from waiting_for)
+    none_wait <- drv_none_wait(t)
     src <- if (!is.null(why) && nzchar(why$source_label %||% "")) {
       word <- if (identical(why$basis, "published study")) "Source: " else "Related: "
       lab <- htmltools::htmlEscape(why$source_label)
@@ -2570,6 +2573,7 @@ server <- function(input, output, session) {
       if (nrow(lead) && nzchar(lead$waiting_for[1] %||% ""))
         tags$p(tags$b("What it waits for. "), paste0(toupper(substr(lead$waiting_for[1], 1, 1)),
                                                     sub("\\.$", "", substring(lead$waiting_for[1], 2)), ".")),
+      if (!is.null(none_wait)) tags$p(class = "drv-none-wait", none_wait),
       if (!is.null(cp)) tagList(
         plotlyOutput("drv_scatter", height = "320px"),
         tags$p(class = "drv-modal-note",
