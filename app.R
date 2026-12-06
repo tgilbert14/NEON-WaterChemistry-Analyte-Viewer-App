@@ -2523,11 +2523,11 @@ server <- function(input, output, session) {
       return(div(class = "drv-body", tags$p(class = "drv-line", "No climate card for this site.")))
     ln <- st$lines
     div(class = paste0("drv-body drv-tier-", ln$tier %||% "none"),
-      tags$p(class = "drv-line drv-setting", ln$setting),
-      if (!is.null(ln$driver)) tags$p(class = "drv-line drv-driver", ln$driver),
-      if (!is.null(ln$caveat)) tags$p(class = "drv-line drv-caveat", ln$caveat),
-      if (!is.null(ln$note)) tags$p(class = "drv-line drv-caveat", ln$note),
-      if (!is.null(ln$pixel_caveat)) tags$p(class = "drv-line drv-pixel", ln$pixel_caveat))
+      tags$p(class = "drv-line drv-setting", climate_nbsp(ln$setting)),
+      if (!is.null(ln$driver)) tags$p(class = "drv-line drv-driver", climate_nbsp(ln$driver)),
+      if (!is.null(ln$caveat)) tags$p(class = "drv-line drv-caveat", climate_nbsp(ln$caveat)),
+      if (!is.null(ln$note)) tags$p(class = "drv-line drv-caveat", climate_nbsp(ln$note)),
+      if (!is.null(ln$pixel_caveat)) tags$p(class = "drv-line drv-pixel", climate_nbsp(ln$pixel_caveat)))
   })
 
   # every water year with a value, paired with the expected main driver
@@ -2593,7 +2593,7 @@ server <- function(input, output, session) {
       pick <- unique(c(cp$m$year[which.min(cp$m$x)], cp$m$year[which.max(cp$m$x)]))
       words <- vapply(pick, function(yr)
         sprintf("water year %d, %s", yr, clim_utf8(climate_rank_words(CLIM, s, cp$L$driver, yr)) %||% ""), "")
-      tags$p(class = "drv-modal-note", sprintf("%s at the sampling point: %s.", cp$L$label, paste(words, collapse = "; ")))
+      tags$p(class = "drv-modal-note", climate_nbsp(sprintf("%s at the sampling point: %s.", cp$L$label, paste(words, collapse = "; "))))
     }
     links <- clim_utf8(t$links)
     tested <- !is.null(links) && nrow(links) > 0L
@@ -2622,7 +2622,7 @@ server <- function(input, output, session) {
     showModal(modalDialog(
       title = HTML(sprintf("This site's climate driver <span class='si-code'>(%s)</span>", htmltools::htmlEscape(s))),
       easyClose = TRUE, size = "l", footer = modalButton("Close"),
-      tags$p(tags$b(ln$setting), if (length(between) == 1L && !is.na(between) && nzchar(between)) paste0(" ", between)),
+      tags$p(tags$b(climate_nbsp(ln$setting)), if (length(between) == 1L && !is.na(between) && nzchar(between)) climate_nbsp(paste0(" ", between))),
       if (!is.null(why)) tags$p(tags$b(if (nrow(lead)) sprintf("Why this driver for yearly %s. ", w[["plural"]])
                                        else sprintf("Why no weather driver is stated for yearly %s. ", w[["plural"]])),
                                 paste0(sub("\\.$", "", why$reason), ". "), src),
