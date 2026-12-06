@@ -26,6 +26,17 @@ for t in tests/*.R; do
   fi
 done
 
+# The shared climate layer's release check, after its test: the layer, the
+# stated driver table and the aquatic weather file are present, of the same
+# release, and listed in manifest.json, so the driver card shows on Connect.
+# shellcheck disable=SC2016 # the single-quoted program is R, not shell
+if Rscript --vanilla -e 'source("R/climate.R"); climate_ci_check("data", "aquatic", c("swc_spc", "swc_doc"))'; then
+  echo "PASS the climate layer release check"
+else
+  echo "::error::the climate layer release check failed: copy R/climate.R, data/driver_priors.csv and data/climate_aquatic.rds from one release and regenerate manifest.json"
+  failed=1
+fi
+
 # The committed search index and codebook are what scripts/build_search_index.R
 # makes from the committed bundle. Rebuild them and compare the content: the
 # index as R objects (all.equal, because a mean can differ in its last bits

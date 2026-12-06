@@ -137,6 +137,22 @@ try {
   }
   requireNoPageErrors(pageErrors, "REDB tabs");
 
+  // The climate driver card on the Seasonal pattern tab (the last tab above):
+  // it shows only when R/climate.R, data/climate_aquatic.rds,
+  // data/driver_priors.csv and data/annual_signals.rds all loaded, so this also
+  // proves they were published. REDB's card names its setting and the pixel
+  // caveat (the snow that feeds it falls above the sampling point).
+  const cardBody = page.locator(".drv-card .drv-body").first();
+  try {
+    await cardBody.waitFor({ state: "visible", timeout: stateTimeout });
+  } catch {
+    fail("REDB Seasonal pattern: the climate driver card did not show");
+  }
+  const cardText = ((await cardBody.textContent()) || "").replace(/\s+/g, " ").trim();
+  for (const want of ["Semi-arid mountain stream", "Expected main driver", "Weather is read at the sampling point"]) {
+    if (!cardText.includes(want)) fail(`REDB climate card lacks "${want}": "${cardText.slice(0, 200)}"`);
+  }
+
   await clickChangeSite(page, "first Change site");
   await page.evaluate(() => window.Shiny.setInputValue("mapExplore", "ARIK", { priority: "event" }));
   await waitForBandSite(page, "ARIK", "ARIK via mapExplore");
@@ -172,7 +188,7 @@ try {
   requireNoPageErrors(pageErrors, "the session");
 
   console.log(
-    `OK: ${base} · REDB deep link, ${tabs.join(", ")} tabs, ARIK via mapExplore, ${markers} map markers, no pageerror.`,
+    `OK: ${base} · REDB deep link, ${tabs.join(", ")} tabs, the REDB climate card, ARIK via mapExplore, ${markers} map markers, no pageerror.`,
   );
 } finally {
   await browser.close();
