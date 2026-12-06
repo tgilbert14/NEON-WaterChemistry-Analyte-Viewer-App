@@ -1,16 +1,16 @@
 # climate.R: the suite's complete climate record, each site's climate setting, the driver stated
-# for it before any test, and the one test that driver gets. Version 2026-12-2.
+# for it before any test, and the one test that driver gets. Version 2026-12-3.
 #
 #   data/climate.rds          the 47 terrestrial sites
 #   data/climate_aquatic.rds  the 34 aquatic sites (lakes, large rivers, wadeable streams), each at
 #                             its own pixel, never a neighbouring terrestrial site's
-#   data/driver_priors.csv    the stated drivers for both (version 2026-12-2)
+#   data/driver_priors.csv    the stated drivers for both (version 2026-12-3)
 #
 # Sourced by scripts/refresh_climate.R (the producer) and by the app. One file, the same in every
 # app that reads it. The producer lives in the Small Mammal repo. Base R only.
 
 CLIMATE_SCHEMA <- "neon-suite-climate-v1"
-CLIMATE_PRIORS_VERSION <- "2026-12-2"
+CLIMATE_PRIORS_VERSION <- "2026-12-3"
 CLIMATE_NORMAL_YEARS <- c(1991L, 2020L)
 
 # ---- seasonal windows ---------------------------------------------------------------------
@@ -52,13 +52,15 @@ CLIMATE_SETTING_LABELS <- c(
 
 # Aquatic settings: waterbody type first (NEON's aquaticSiteType), then the weather at the site's
 # own pixel. The merged rule set of the two aquatic design notes, accepted by the lead on
-# 2026-12-05 (climate-v2/NOTES.md lists the sites where the notes disagreed).
-CLIMATE_AQUATIC_RULES_VERSION <- "2026-12-2"
+# 2026-12-05 (climate-v2/NOTES.md lists the sites where the notes disagreed). 2026-12-3 adds a
+# cold guard to the prairie pothole lake and names the arctic streams "Arctic and subarctic"; no
+# site changes setting.
+CLIMATE_AQUATIC_RULES_VERSION <- "2026-12-3"
 CLIMATE_AQUATIC_SETTING_LABELS <- c(
   aq_large_river = "Large river", aq_arctic_lake = "Arctic lake",
   aq_prairie_lake = "Prairie pothole lake", aq_icecovered_lake = "Ice-covered lake",
   aq_warm_lake = "Subtropical lake", aq_tropical_stream = "Tropical stream",
-  aq_arctic_stream = "Arctic stream", aq_snowmelt_stream = "Snowmelt stream",
+  aq_arctic_stream = "Arctic and subarctic stream", aq_snowmelt_stream = "Snowmelt stream",
   aq_desert_stream = "Desert stream, winter-rain led", aq_dryland_stream = "Dryland stream",
   aq_maritime_stream = "Maritime stream", aq_winter_wet_stream = "Winter-wet, summer-dry stream",
   aq_mountain_dry_stream = "Semi-arid mountain stream", aq_plains_stream = "Plains stream",
@@ -77,7 +79,10 @@ CLIMATE_AQUATIC_SITES <- c(
   "PRLA", "PRPO", "REDB", "SUGG", "SYCA", "TECR", "TOMB", "TOOK", "WALK", "WLOU")
 
 # Settings with two rain seasons a year. A response measured once a year there follows the season
-# under way at its survey month, or else the one that ended most recently (climate_priors_for()).
+# under way at its survey month, or else the one that ended most recently, counting only seasons
+# that pair with the same year: a calendar-year survey in October to December takes the monsoon
+# that just ended. The other season stays as a second driver when it ended before the survey and
+# is set aside when it comes after it (climate_priors_for()).
 CLIMATE_TWO_SEASONS <- list(
   monsoon_desert = c(precip_winter = "winter rain", precip_monsoon = "summer monsoon rain"),
   aq_desert_stream = c(precip_winter = "winter rain", precip_monsoon = "summer monsoon rain"))
@@ -315,9 +320,12 @@ climate_settings <- function(normals, climatology) {
     return(c("aq_large_river", "NEON aquatic site type: non-wadeable river"))
   if (identical(wb, "lake")) {
     if (r$months_frozen >= 6) return(c("aq_arctic_lake", sprintf("lake; months below freezing %d >= 6", r$months_frozen)))
-    if (r$aridity < 0.9) return(c("aq_prairie_lake", sprintf("lake; months below freezing %d < 6; aridity %s < 0.9", r$months_frozen, f(r$aridity))))
+    # A prairie pothole is a cold, dry-climate lake: the cold guard keeps a warm, dry lake out of it.
+    if (r$aridity < 0.9 && r$months_frozen >= 4)
+      return(c("aq_prairie_lake", sprintf("lake; months below freezing %d >= 4 and < 6; aridity %s < 0.9", r$months_frozen, f(r$aridity))))
     if (r$months_frozen >= 4) return(c("aq_icecovered_lake", sprintf("lake; aridity %s >= 0.9; months below freezing %d >= 4", f(r$aridity), r$months_frozen)))
-    return(c("aq_warm_lake", sprintf("lake; aridity %s >= 0.9; months below freezing %d < 4", f(r$aridity), r$months_frozen)))
+    return(c("aq_warm_lake", sprintf("lake; aridity %s %s 0.9; months below freezing %d < 4", f(r$aridity),
+                                     if (r$aridity >= 0.9) ">=" else "<", r$months_frozen)))
   }
   if (!identical(wb, "wadeable stream")) stop(sprintf("Unknown waterbody type for %s: %s", r$site, wb), call. = FALSE)
   trange <- r$t_warm - r$t_cold
@@ -364,7 +372,7 @@ climate_settings <- function(normals, climatology) {
     aq_tropical_stream = sprintf("the warmest and coldest months differ by %.0f °C, and rain is %s times evaporative demand.",
                                  r$t_warm - r$t_cold, times(r$aridity)),
     aq_arctic_stream = sprintf("%d months of the year average below freezing.", r$months_frozen),
-    aq_snowmelt_stream = sprintf("the usual peak snowpack holds %s of a year's precipitation.", .clim_pct(r$snow_ratio)),
+    aq_snowmelt_stream = sprintf("the modelled peak snowpack holds %s of a year's precipitation.", .clim_pct(r$snow_ratio)),
     aq_desert_stream = sprintf("%s of the year's precipitation falls October to March and %s in July to September.",
                                .clim_pct(r$share_oct_mar), .clim_pct(r$share_jas)),
     aq_dryland_stream = sprintf("a year's rain covers %s of evaporative demand, and the wettest three months are %s.",
@@ -382,19 +390,28 @@ climate_settings <- function(normals, climatology) {
   paste0(label, ": ", fact)
 }
 
-# Aquatic sites near a cut, measured at the sampling point's pixel.
+# Aquatic sites near a cut, measured at the sampling point's pixel. Snow is Daymet's modelled
+# snow water at that pixel.
 CLIMATE_AQUATIC_BETWEEN <- c(
   SYCA = "Two rain seasons: October to March brings two thirds of the year's precipitation and July to September a quarter.",
-  BLDE = "The snowpack at the sampling point holds about a fifth of the year's precipitation, the least of the three snowmelt streams.",
-  HOPB = "The snowpack at the sampling point holds 12% of the year's precipitation, close to the 15% that marks a snowmelt stream.",
-  REDB = "Most precipitation falls October to March, but the snowpack at the sampling point holds only 8% of the year's total.",
-  TECR = "Winter-wet like the Sierra foothills; the snowpack at the sampling point holds a tenth of the year's precipitation.",
-  BLUE = "Close to the humid streams: precipitation covers 87% of evaporative demand, against a cut at 90%.")
+  BLDE = "The modelled snowpack at the sampling point peaks at about a fifth of the year's precipitation, the least of the three snowmelt streams.",
+  HOPB = "The modelled snowpack at the sampling point peaks at 12% of the year's precipitation, close to the 15% that marks a snowmelt stream.",
+  REDB = "Most precipitation falls October to March, but the modelled snowpack at the sampling point peaks at only 8% of the year's total.",
+  TECR = "Winter-wet like the Sierra foothills; the modelled snowpack at the sampling point peaks at a tenth of the year's precipitation.",
+  BLUE = "Close to the humid streams: precipitation covers 87% of evaporative demand, just under the 90% that marks a humid stream.")
 
-# Streams whose water comes from snow that falls well above the sampling point, where the pixel
-# cannot see it (lead decision, 2026-12-05). The card prints this as one short line.
-CLIMATE_AQUATIC_PIXEL_CAVEAT <- "Weather is read at the sampling point; the snow that feeds this stream falls higher in the catchment."
-CLIMATE_AQUATIC_PIXEL_CAVEAT_SITES <- c("COMO", "MCRA", "REDB", "TECR")
+# Where the weather at the sampling point is not the weather the stream answers to, the card
+# prints one short line (lead decisions, 2026-12-05; column `pixel_caveat`). Two kinds: streams fed
+# by snow that falls above the sampling point, and streams that drain a far larger area.
+CLIMATE_AQUATIC_PIXEL_CAVEAT <- "Weather is read at the sampling point, so snow that falls higher in the catchment is not counted."
+CLIMATE_AQUATIC_BASIN_CAVEAT <- "Weather is read at the sampling point; this stream drains a far larger area."
+CLIMATE_AQUATIC_SNOW_CAVEAT_SITES <- c("BLDE", "COMO", "MCRA", "REDB", "TECR", "WLOU")
+CLIMATE_AQUATIC_BASIN_CAVEAT_SITES <- c("ARIK", "BLUE", "SYCA")
+CLIMATE_AQUATIC_PIXEL_CAVEAT_SITES <- c(CLIMATE_AQUATIC_SNOW_CAVEAT_SITES, CLIMATE_AQUATIC_BASIN_CAVEAT_SITES)
+.clim_pixel_caveat <- function(site) {
+  if (site %in% CLIMATE_AQUATIC_SNOW_CAVEAT_SITES) CLIMATE_AQUATIC_PIXEL_CAVEAT
+  else if (site %in% CLIMATE_AQUATIC_BASIN_CAVEAT_SITES) CLIMATE_AQUATIC_BASIN_CAVEAT else NA_character_
+}
 
 # `sites` gives each aquatic site's waterbody type: "lake", "large river" or "wadeable stream".
 climate_settings_aquatic <- function(normals, climatology, sites) {
@@ -413,7 +430,7 @@ climate_settings_aquatic <- function(normals, climatology, sites) {
                preseason_months = paste(pm, collapse = ","), preseason_label = .clim_span(pm),
                snow = snow, between = if (s %in% names(CLIMATE_AQUATIC_BETWEEN)) unname(CLIMATE_AQUATIC_BETWEEN[s]) else NA_character_,
                waterbody = r$waterbody, snow_ratio = r$snow_ratio,
-               pixel_caveat = if (s %in% CLIMATE_AQUATIC_PIXEL_CAVEAT_SITES) CLIMATE_AQUATIC_PIXEL_CAVEAT else NA_character_,
+               pixel_caveat = .clim_pixel_caveat(s),
                stringsAsFactors = FALSE)
   })
   out <- do.call(rbind, rows); rownames(out) <- NULL
@@ -649,15 +666,19 @@ climate_driver_series <- function(b, site, driver, signals = NULL) {
   out[is.finite(out$x), , drop = FALSE]
 }
 
-# Where a season sits in the site's own record: rank 1 is the lowest of the years on file.
+# Where a season sits in the site's own record: rank 1 is the lowest of the years on file and
+# rank_high 1 the highest. Years with the same value share a rank, counted from either end, and
+# `tied` says so.
 climate_rank <- function(b, site, driver, year, signals = NULL) {
   x <- climate_driver_series(b, site, driver, signals)
   if (!nrow(x) || !year %in% x$year) return(NULL)
-  list(value = x$x[x$year == year], rank = unname(rank(x$x, ties.method = "min")[x$year == year]), n = nrow(x),
+  v <- x$x[x$year == year][1]
+  list(value = v, rank = sum(x$x < v) + 1L, rank_high = sum(x$x > v) + 1L, tied = sum(x$x == v) > 1L, n = nrow(x),
        median = stats::median(x$x), first_year = min(x$year), last_year = max(x$year))
 }
 
-# "24 mm, the driest of 35 years" for a season's total; NULL when the year is not on file.
+# "24 mm, the driest of 35 years" for a season's total; NULL when the year is not on file. Years
+# that tie share one wording from whichever end they sit near: "0 mm, tied driest of 35 years".
 .clim_driver_kind <- function(driver) {
   w <- CLIMATE_WINDOWS[CLIMATE_WINDOWS$id == driver, ]
   if (nrow(w)) return(if (identical(w$var, "temp_c")) "temp" else "water")
@@ -671,8 +692,9 @@ climate_rank_words <- function(b, site, driver, year, signals = NULL) {
                  snow = c("smallest", "largest"), signal = c("smallest", "largest"), c("earliest", "latest"))
   ord <- function(i) if (i == 1L) "" else
     paste0(i, if (i %% 100L %in% 11:13) "th" else c("th", "st", "nd", "rd", rep("th", 6))[i %% 10L + 1L], " ")
-  place <- if (k$rank <= 5L) sprintf("the %s%s of %d years", ord(k$rank), ends[1], k$n)
-           else if (k$rank > k$n - 5L) sprintf("the %s%s of %d years", ord(k$n - k$rank + 1L), ends[2], k$n)
+  the <- if (isTRUE(k$tied)) "tied" else "the"
+  place <- if (k$rank <= 5L) sprintf("%s %s%s of %d years", the, ord(k$rank), ends[1], k$n)
+           else if (k$rank_high <= 5L) sprintf("%s %s%s of %d years", the, ord(k$rank_high), ends[2], k$n)
            else sprintf("%s than %d of %d years", switch(kind, temp = "warmer", water = "wetter", snow = "more", signal = "more", "later"),
                         k$rank - 1L, k$n)
   val <- switch(kind,
@@ -686,35 +708,42 @@ climate_rank_words <- function(b, site, driver, year, signals = NULL) {
 # ---- the survey month -----------------------------------------------------------------------
 # Which of a setting's two rain seasons a yearly measurement taken in `survey_month` follows.
 # Rule of record (lead, 2026-12-05): the season under way at the survey month, otherwise the one
-# that ended most recently.
-# Only seasons that pair with the same year count (lag 0): for a calendar year that is October to
-# March ending in it and July to September in it. Months are counted from the start of the
-# response's year (January, or October for a water year), so the answer is the season that began
-# latest at or before the survey month.
+# that ended most recently. Only seasons that pair with the same year count (lag 0): for a
+# calendar year that is October to March ending in it and July to September in it, so a
+# calendar-year survey in October to December takes the monsoon that just ended (the winter then
+# under way belongs to the next year); for a water year it is the winter that opens it and the
+# monsoon that closes it, so a survey in October to June takes the winter. Months are counted from
+# the start of the response's year (January, or October for a water year), so the answer is the
+# season that began latest at or before the survey month. `other_ended` says whether the other
+# season ended before the survey month (lead decision H, 2026-12-05).
 climate_survey_season <- function(setting, survey_month, year_basis = "calendar") {
   seasons <- CLIMATE_TWO_SEASONS[[setting]]
   if (is.null(seasons) || length(survey_month) != 1L || is.na(survey_month)) return(NULL)
   m <- as.integer(survey_month)
   if (!m %in% 1:12) stop("survey_month must be a month number, 1 to 12", call. = FALSE)
   pos <- function(month) if (identical(year_basis, "water_year")) (month - 10L) %% 12L + 1L else month
-  start <- vapply(names(seasons), function(d) {
+  span <- vapply(names(seasons), function(d) {
     mo <- CLIMATE_WINDOW_MONTHS[[d]]
     rule <- CLIMATE_WINDOWS$year_rule[CLIMATE_WINDOWS$id == d]
     s <- pos(mo[1])
     if (!identical(year_basis, "water_year") && identical(rule, "water") && mo[1] >= 10L) s <- mo[1] - 12L
-    s
-  }, numeric(1))
+    c(start = s, end = pos(mo[length(mo)]))
+  }, numeric(2))
+  start <- span["start", ]; end <- span["end", ]
   started <- start <= pos(m)
   want <- names(seasons)[started][which.max(start[started])]
+  other <- setdiff(names(seasons), want)
   list(month = m, driver = want, rain = unname(seasons[want]), season = unname(.CLIM_SEASON_NAME[want]),
-       under_way = m %in% CLIMATE_WINDOW_MONTHS[[want]], other = setdiff(names(seasons), want))
+       under_way = m %in% CLIMATE_WINDOW_MONTHS[[want]], other = other,
+       other_ended = unname(end[other] < pos(m)))
 }
 
 # The prior rows a survey month leaves standing. At a two-season setting a stated same-year rain
-# season matching the survey leads, and a same-year row for the other season is not tested. Where
-# the response states only the other season, no driver is stated for a survey at this time of
-# year. Rows at other lags, and settings or responses where the lead is not a rain season, are
-# left as they are. The choice is returned as attribute "survey".
+# season matching the survey leads. A same-year row for the other season stays as a second driver,
+# counted and tested, when that season ended before the survey, and is not tested when it comes
+# after it. Where the response states only the other season, no driver is stated for a survey at
+# this time of year. Rows at other lags, and settings or responses where the lead is not a rain
+# season, are left as they are. The choice is returned as attribute "survey".
 .clim_apply_survey <- function(p, setting, survey_month, year_basis) {
   s <- climate_survey_season(setting, survey_month, year_basis)
   if (is.null(s) || !nrow(p)) return(p)
@@ -723,28 +752,31 @@ climate_survey_season <- function(setting, survey_month, year_basis = "calendar"
   if (!any(same) || any(p$tier == "lead" & !same)) return(p)
   both <- all(seasons %in% p$driver[same])
   month <- month.name[s$month]
+  yr <- if (identical(year_basis, "water_year")) "water year" else "year"
   if (s$driver %in% p$driver[same]) {
+    other <- same & p$driver != s$driver
     p$tier[same & p$driver == s$driver] <- "lead"
-    p <- p[!(same & p$driver != s$driver), , drop = FALSE]
+    kept <- isTRUE(s$other_ended) && any(other)
+    if (kept) p$tier[other] <- "second" else p <- p[!other, , drop = FALSE]
     note <- if (both) {
-      if (s$under_way) sprintf("NEON's yearly survey here is usually in %s, so this card uses the %s of the same year. Rain after the survey is in that total.",
-                               month, s$rain)
+      if (s$under_way) sprintf("NEON's yearly survey here is usually in %s, so this card uses the %s of the same %s. Rain after the survey is in that total.",
+                               month, s$rain, yr)
       else sprintf("NEON's yearly survey here is usually in %s, so this card uses the %s before it.", month, s$rain)
     } else NULL
-    attr(p, "survey") <- c(s, list(chosen = both, note = note, stated = TRUE))
+    attr(p, "survey") <- c(s, list(chosen = both, note = note, stated = TRUE, kept = kept))
     return(p)
   }
   i <- which(same & p$tier == "lead")
   if (length(i)) {
     other <- p$driver[i[1]]
     p$tier[i] <- "none"; p$driver[i] <- ""; p$sign[i] <- ""; p$lag_years[i] <- NA; p$confidence[i] <- ""
-    p$reason[i] <- sprintf("The stated link is %s, seen in %s. NEON's yearly survey here is usually in %s, %s %s",
+    p$reason[i] <- sprintf("A link with %s is expected only in %s; NEON's yearly survey here is usually in %s, %s %s",
                            CLIMATE_TWO_SEASONS[[setting]][[other]], .CLIM_SEASON_SURVEY[[other]], month,
                            if (s$under_way) "during" else "after", s$season)
-    p$waiting_for[i] <- ""
+    p$waiting_for[i] <- .CLIM_SEASON_SURVEY[[other]]
   }
   p <- p[!(same & p$tier != "none"), , drop = FALSE]
-  attr(p, "survey") <- c(s, list(chosen = FALSE, note = NULL, stated = FALSE))
+  attr(p, "survey") <- c(s, list(chosen = FALSE, note = NULL, stated = FALSE, kept = FALSE))
   p
 }
 
@@ -808,18 +840,29 @@ climate_pairs <- function(x, y, lag) {
   suppressWarnings(stats::cor(stats::resid(stats::lm(x ~ year, m)), stats::resid(stats::lm(y ~ year, m))))
 }
 
+# A p rounded to the three decimals the card prints, so the tier is decided on the printed number
+# (lead decision A). A p that would round to zero keeps its value: a permutation p is never zero,
+# and the card prints it as "under 0.001".
+.clim_round_p <- function(p) {
+  r <- round(p, 3)
+  ifelse(is.finite(p) & r == 0, p, r)
+}
+
 # How strongly a card may speak. A stated lead is judged on its own p. Every other driver is
 # judged on the p corrected for all the drivers the card tried, and can never reach "supported".
-# "Supported" asks for 10 or more pairs, p under 0.01, an interval clear of zero, and the same
-# direction with the trend removed: with 47 sites, a p near 0.05 at one of them is expected by
-# chance. A lead stated with low confidence stops at "suggestive" whatever the record shows.
+# "Supported" asks for 10 or more pairs, p under 0.01, an interval clear of zero, and, with the
+# trend removed, an r of the same sign that still clears zero (|r| above the 95% cut for a partial
+# r on n pairs, tanh(1.96 / sqrt(n - 4))): with 47 sites, a p near 0.05 at one of them is expected
+# by chance. A lead stated with low confidence stops at "suggestive" whatever the record shows.
+# The p given here is the p the card prints, rounded to three decimals (.clim_round_p()).
 climate_evidence_tier <- function(role, n, r, p, p_adj, lo, hi, r_detrended, expected_sign, confidence = "") {
   if (!is.finite(n) || n < 6 || !is.finite(r)) return("too_few")
   use_p <- if (identical(role, "lead")) p else p_adj
   if (!is.finite(use_p) || use_p >= 0.05) return("no_clear_link")
   if (expected_sign %in% c("+", "-") && sign(r) != (if (expected_sign == "+") 1 else -1)) return("opposite")
   if (!identical(role, "lead")) return("suggestive")
-  holds <- is.finite(lo) && is.finite(hi) && lo * hi > 0 && is.finite(r_detrended) && sign(r_detrended) == sign(r)
+  holds <- is.finite(lo) && is.finite(hi) && lo * hi > 0 && is.finite(r_detrended) && sign(r_detrended) == sign(r) &&
+    abs(r_detrended) > tanh(1.96 / sqrt(n - 4))          # with the trend removed the link must still clear zero
   if (n >= 10 && use_p < 0.01 && holds && !identical(confidence, "low")) "supported" else "suggestive"
 }
 
@@ -835,8 +878,11 @@ climate_evidence_tier <- function(role, n, r, p, p_adj, lo, hi, r_detrended, exp
 # `none` is the "no weather driver stated" row when the setting has one. `links` has one row per
 # driver tried: role, driver, label, lag, expected sign, n, r, p (this driver alone), p_adj
 # (corrected for every driver tried here), the 95% interval, r with the trend removed, the tier,
-# whether a low-confidence cap set it, and the response years used. A response the table marks
-# not testable gets its stated rows with n and no r, tier "not_tested", and no other drivers.
+# whether a low-confidence cap set it, the response years used, r_without and year_without (the
+# weakest r with one year dropped, and that year), r_need (the |r| this record needs to show a
+# link) and flat (a series that never changed). Two values for one year stop the test. A response
+# the table marks not testable gets its stated rows with n and no r, tier "not_tested", and no
+# other drivers.
 climate_driver_test <- function(b, site, response, y, explore = NULL, nperm = 2000L, signals = NULL,
                                 survey_month = NA_integer_) {
   .clim_check_response(b, response)
@@ -846,6 +892,9 @@ climate_driver_test <- function(b, site, response, y, explore = NULL, nperm = 20
   testable <- !any(pri$testable %in% "no")
   y <- data.frame(year = suppressWarnings(as.integer(y$year)), value = suppressWarnings(as.numeric(y$value)))
   y <- y[is.finite(y$year) & is.finite(y$value), , drop = FALSE]
+  if (anyDuplicated(y$year))
+    stop(sprintf("%s at %s has more than one value for a year (%s); the test needs one value per year.", response, site,
+                 paste(sort(unique(y$year[duplicated(y$year)])), collapse = ", ")), call. = FALSE)
   none <- pri[pri$tier == "none", , drop = FALSE]
   stated <- pri[pri$tier != "none", , drop = FALSE]
   fam <- data.frame(role = stated$tier, driver = stated$driver, lag = as.integer(stated$lag_years),
@@ -885,7 +934,7 @@ climate_driver_test <- function(b, site, response, y, explore = NULL, nperm = 20
                  first_year = if (n) min(m$response_year) else NA_integer_,
                  last_year = if (n) max(m$response_year) else NA_integer_,
                  years = paste(m$response_year, collapse = ","), confidence = fam$confidence[i], capped = FALSE,
-                 stringsAsFactors = FALSE)
+                 r_without = NA_real_, year_without = NA_integer_, r_need = NA_real_, flat = "", stringsAsFactors = FALSE)
     })
     out$links <- do.call(rbind, rows); rownames(out$links) <- NULL
     return(out)
@@ -895,9 +944,13 @@ climate_driver_test <- function(b, site, response, y, explore = NULL, nperm = 20
   # and keep each |r| and the largest. The same shuffles serve every driver, so drivers that
   # move together are not counted as separate chances. A shuffle treats years as
   # interchangeable; a shared trend breaks that, which is why "supported" also asks for the
-  # direction to hold with the trend removed. p counts the observed arrangement as one of the
+  # link to hold with the trend removed. p counts the observed arrangement as one of the
   # shuffles, so it is never zero. Each driver's pairs are found once, by year, and a shuffle
   # only moves the response values among them, which gives the same r as pairing afresh.
+  # The same shuffles give `r_need`, the |r| that 95% of them stay under: the smallest link this
+  # record could show. `r_without` is the weakest r left when one year is dropped (7 or more
+  # pairs), and `year_without` that year. `flat` names a series that never changed ("response"
+  # or "driver"), where no r exists although there are six or more pairs.
   at <- lapply(seq_len(k), function(i) {
     yi <- data.frame(year = y$year - fam$lag[i], row = seq_len(nrow(y)))
     m <- merge(data.frame(year = series[[i]]$year, x = series[[i]]$x), yi, by = "year")
@@ -921,20 +974,30 @@ climate_driver_test <- function(b, site, response, y, explore = NULL, nperm = 20
     ok <- usable[i] && !is.null(null_r)
     p <- if (ok) (1 + sum(null_r[i, ] >= abs(r) - 1e-9, na.rm = TRUE)) / (1 + sum(is.finite(null_r[i, ]))) else NA_real_
     p_adj <- if (ok) (1 + sum(null_max >= abs(r) - 1e-9, na.rm = TRUE)) / (1 + sum(is.finite(null_max))) else NA_real_
+    p <- .clim_round_p(p); p_adj <- .clim_round_p(p_adj)      # the tier is decided on the p the card prints
     z <- if (ok && n > 3 && abs(r) < 1) atanh(r) + c(-1, 1) * 1.96 / sqrt(n - 3) else c(NA_real_, NA_real_)
     rd <- if (ok) .clim_detrended_r(m) else NA_real_
+    loo <- if (ok && n >= 7 && r != 0)
+      vapply(seq_len(n), function(j) suppressWarnings(stats::cor(m$x[-j], m$y[-j])), numeric(1)) * sign(r) else NA_real_
+    j <- if (any(is.finite(loo))) which.min(loo) else NA_integer_
+    r_need <- if (ok) unname(stats::quantile(null_r[i, ], 0.95, na.rm = TRUE, type = 1)) else NA_real_
+    flat <- if (n >= 6L && !is.finite(r)) {
+      if (length(unique(m$y)) == 1L) "response" else if (length(unique(m$x)) == 1L) "driver" else ""
+    } else ""
     w <- climate_driver_words(b, site, fam$driver[i])
     tier <- climate_evidence_tier(fam$role[i], n, r, p, p_adj, tanh(z[1]), tanh(z[2]), rd, fam$expected[i], fam$confidence[i])
     capped <- identical(tier, "suggestive") && identical(fam$confidence[i], "low") &&
       identical(climate_evidence_tier(fam$role[i], n, r, p, p_adj, tanh(z[1]), tanh(z[2]), rd, fam$expected[i]), "supported")
     data.frame(role = fam$role[i], driver = fam$driver[i], label = w$label, more = w$more, lag = fam$lag[i],
-               expected = fam$expected[i], n = n, r = round(r, 2), p = round(p, 3), p_adj = round(p_adj, 3),
+               expected = fam$expected[i], n = n, r = round(r, 2), p = p, p_adj = p_adj,
                lo = round(tanh(z[1]), 2), hi = round(tanh(z[2]), 2), r_detrended = round(rd, 2),
                tier = tier, measured = nrow(series[[i]]) > 0L,
                first_year = if (n) min(m$response_year) else NA_integer_,
                last_year = if (n) max(m$response_year) else NA_integer_,
                years = paste(m$response_year, collapse = ","), confidence = fam$confidence[i], capped = capped,
-               stringsAsFactors = FALSE)
+               r_without = if (is.na(j)) NA_real_ else round(loo[j] * sign(r), 2),
+               year_without = if (is.na(j)) NA_integer_ else as.integer(m$response_year[j]),
+               r_need = round(r_need, 2), flat = flat, stringsAsFactors = FALSE)
   })
   links <- do.call(rbind, rows)
   links <- links[order(match(links$role, c("lead", "second", "explore")), -abs(links$r)), , drop = FALSE]
@@ -951,7 +1014,8 @@ climate_driver_test <- function(b, site, response, y, explore = NULL, nperm = 20
 # `up` and `down` say what a higher and a lower value mean ("was higher", "came later").
 # A p-value always prints with a lower-case p and never starts a sentence. Where the survey
 # month chose between two stated rain seasons, `note` says which and why. At the aquatic sites
-# whose stream is fed by snow above the sampling point, `pixel_caveat` is one short line saying so.
+# whose stream is fed by snow above the sampling point, or drains a far larger area than it,
+# `pixel_caveat` is one short line saying so.
 climate_card_lines <- function(test, noun, plural = tolower(noun), up = "was higher", down = "was lower") {
   if (is.null(test)) return(NULL)
   pixel <- test$setting$pixel_caveat
@@ -978,8 +1042,13 @@ climate_card_lines <- function(test, noun, plural = tolower(noun), up = "was hig
     return(out)
   }
   L <- lead[1, ]
+  num <- function(x) if (length(x) == 1L && is.finite(x)) x else NA_real_     # a column an older link table lacks
+  flat <- if (length(L$flat) == 1L && !is.na(L$flat)) L$flat else ""
+  # Mid-sentence a driver's name starts in lower case, unless it starts with a month.
+  mid <- function(x) if (grepl(paste0("^(", paste(month.name, collapse = "|"), ")\\b"), x)) x else
+    paste0(tolower(substr(x, 1, 1)), substr(x, 2, nchar(x)))
   when <- if (L$lag == 0L) sprintf("in %ss with", yr) else if (L$lag == 1L) sprintf("the %s after", yr) else sprintf("%d %ss after", L$lag, yr)
-  expected <- sprintf("Expected main driver: %s%s.", L$label,
+  expected <- sprintf("Expected main driver: %s%s.", mid(L$label),
                       if (L$lag == 1L) sprintf(", the %s before", yr) else if (L$lag > 1L) sprintf(", %d %ss before", L$lag, yr) else "")
   pairs_word <- if (L$lag == 0L) paste0(yr, "s") else if (wy) "water-year pairs" else "year-pairs"
   # Below six the card counts what the test pairs (lead, 2026-12-05): years for a same-year driver
@@ -993,25 +1062,37 @@ climate_card_lines <- function(test, noun, plural = tolower(noun), up = "was hig
   else ""
   all_weather <- !any(test$links$driver %in% CLIMATE_SIGNAL_DRIVERS$id)
   counted <- if (test$tried > 1L)
-    sprintf("%s for this one stated test and %s when all %d %s on this card are counted.",
-            p_is(L$p), fmt_p(L$p_adj), test$tried, if (all_weather) "seasonal drivers" else "drivers")
+    sprintf("%s for this one stated test and %s when %s %s on this card are counted.",
+            p_is(L$p), fmt_p(L$p_adj), if (test$tried == 2L) "both" else sprintf("all %d", test$tried),
+            if (all_weather) "seasonal drivers" else "drivers")
   else sprintf("%s for this one stated test.", p_is(L$p))
+  # One year can carry a short record. From 7 pairs, when dropping one year leaves less than half
+  # the printed r, the card names that year (lead decision G).
+  rw <- num(L$r_without)
+  one_year <- if (is.finite(L$r) && is.finite(rw) && rw * sign(L$r) < 0.5 * abs(L$r))
+    sprintf(" Without %d, %s.", as.integer(L$year_without), fmt_r(rw)) else ""
+  rn <- num(L$r_need)
   out <- switch(L$tier,
     too_few = list(driver = expected,
-                   caveat = if (isFALSE(L$measured)) sprintf("%s is not measured at this site.", cap(L$label)) else so_far),
+                   caveat = if (isFALSE(L$measured)) sprintf("%s is not measured at this site.", cap(L$label))
+                            else if (L$n >= 6L && identical(flat, "driver"))
+                              sprintf("%s did not change over these %d %ss, so no link can be measured.", cap(L$label), L$n, yr)
+                            else if (L$n >= 6L) sprintf("%s did not change over these %d %ss, so no link can be measured.", noun, L$n, yr)
+                            else so_far),
     not_tested = list(driver = expected,
                       caveat = if (L$n == 0L) "Not tested in this release."
                                else sprintf("Not tested in this release: %s", if (L$n < 6L) so_far else sprintf("%d %s on file.", L$n, pairs_word))),
     no_clear_link = list(driver = expected,
-                         caveat = sprintf("No clear link in these %d %s%s: %s, %s.", L$n, pairs_word, span, fmt_r(L$r), p_is(L$p))),
+                         caveat = paste0(sprintf("No clear link yet in these %d %s%s: %s, %s.", L$n, pairs_word, span, fmt_r(L$r), p_is(L$p)),
+                                         if (is.finite(rn)) sprintf(" A record this short can only show one beyond about r = ±%.2f.", rn) else "")),
     opposite = list(driver = paste(expected, result),
-                    caveat = sprintf("Opposite to what was expected here (%s).", p_is(L$p))),
+                    caveat = paste0("Opposite to what was expected, not settled: ", counted, one_year)),
     suggestive = list(driver = paste(expected, result),
                       caveat = if (isTRUE(L$capped))
-                        sprintf("Suggestive, not settled, because the expectation was stated with low confidence: %s", counted)
-                      else sprintf("Suggestive, not settled: %s", counted)),
+                        paste0("Suggestive, not settled, because the expectation was stated with low confidence: ", counted, one_year)
+                      else paste0("Suggestive, not settled: ", counted, one_year)),
     supported = list(driver = paste(expected, result),
-                     caveat = sprintf("Supported at this site: %s, and the direction holds with the trend removed.", p_is(L$p))))
+                     caveat = paste0("Supported at this site: ", counted, " The direction holds with the trend removed.", one_year)))
   out <- c(list(setting = line1), out, list(tier = L$tier))
   if (!is.null(note)) out$note <- note
   if (!is.null(pixel)) out$pixel_caveat <- pixel
@@ -1058,7 +1139,7 @@ climate_validate_aquatic <- function(b, n_sites) {
 # The table this layer was released with: the md5 of data/driver_priors.csv, read with "\n"
 # line endings. R/climate.R and data/driver_priors.csv travel together, byte-identical in every
 # app; a new table changes both files.
-CLIMATE_PRIORS_MD5 <- "3211b65ebb1fd9c91ed950845e0bf856"
+CLIMATE_PRIORS_MD5 <- "1d82047d27a7f57f1f1b57ea79518138"
 
 .clim_text_md5 <- function(path) {
   tf <- tempfile(); on.exit(unlink(tf), add = TRUE)
