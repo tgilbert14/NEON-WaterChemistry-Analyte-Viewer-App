@@ -141,7 +141,7 @@ try {
   // it shows only when R/climate.R, data/climate_aquatic.rds,
   // data/driver_priors.csv and data/annual_signals.rds all loaded, so this also
   // proves they were published. REDB's card names its setting and the pixel
-  // caveat (the snow that feeds it falls above the sampling point).
+  // caveat (snow that falls higher in the catchment is not counted).
   const cardBody = page.locator(".drv-card .drv-body").first();
   try {
     await cardBody.waitFor({ state: "visible", timeout: stateTimeout });

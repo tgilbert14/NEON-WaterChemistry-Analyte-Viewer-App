@@ -3,12 +3,12 @@
 # data/driver_priors.csv) and the committed feed (data/annual_signals.rds):
 #   - which yearly response each site offers, the switch sites, and the one the
 #     card opens on (the analyte on screen where it has a card, else conductance);
-#   - the stated drivers at SYCA, the "no driver" cards at BLWA and PRPO;
+#   - the stated drivers at SYCA, the "no driver" cards at BLWA, PRPO, CUPE and GUIL;
 #   - one design era: SYCA from the reach move, CRAM's DOC from 2019, and the
 #     detail's list of water years left out giving each reason;
 #   - no r and no fit line under six water years, thin years never tested;
-#   - the pixel caveat exactly where the layer gives one;
-#   - the house wording rules on every line of every card.
+#   - the pixel caveat exactly where the layer gives one, in its own words;
+#   - the house wording rules on every line of every card, and no 2026-12-2 sentence.
 # Results that move with each refresh (r, p, counts) are not pinned. Offline.
 args <- commandArgs(trailingOnly = FALSE)
 file_arg <- sub("^--file=", "", args[grepl("^--file=", args)])
@@ -155,11 +155,34 @@ check(all(c("2017: while inlet and outlet samples were still pooled with the lak
             "2018: partly while inlet and outlet samples were still pooled with the lake's.") %in% cram_out),
       paste("CRAM's list of water years left out:", paste(cram_out, collapse = " | ")))
 
+# Puerto Rico: the weather record at the sampling point does not hold Hurricane
+# Maria (September 2017), so conductance at the two streams states no driver
+for (s in c("CUPE", "GUIL")) {
+  cd <- cards[[paste(s, "swc_spc")]]
+  check(identical(cd$lines$tier, "none") && identical(cd$lines$caveat, "Waiting for NEON discharge and storm dates."),
+        sprintf("%s conductance states no driver and waits for NEON discharge and storm dates", s))
+}
+
 # ---- the pixel caveat, exactly where the layer gives one -------------------------
+# The site lists and sentences are the layer's own constants, not retyped here:
+# snow that falls higher up at the snow sites, a far larger drainage at the others.
 with_pixel <- sort(unique(vapply(Filter(function(cd) !is.null(cd$lines$pixel_caveat), cards),
                                  function(cd) cd$site, character(1))), method = "radix")
-check(identical(with_pixel, c("COMO", "MCRA", "REDB", "TECR")),
+check(identical(with_pixel, sort(CLIMATE_AQUATIC_PIXEL_CAVEAT_SITES, method = "radix")),
       paste("the pixel caveat shows at", paste(with_pixel, collapse = ", ")))
+for (cd in cards) {
+  if (is.null(cd$lines$pixel_caveat)) next
+  want <- if (cd$site %in% CLIMATE_AQUATIC_SNOW_CAVEAT_SITES) CLIMATE_AQUATIC_PIXEL_CAVEAT else CLIMATE_AQUATIC_BASIN_CAVEAT
+  check(identical(cd$lines$pixel_caveat, want), sprintf("%s %s: the wrong pixel caveat", cd$site, cd$response))
+}
+
+# ---- no card keeps a 2026-12-2 sentence -----------------------------------------
+old_words <- c("No clear link in these", "all 2 ", "against a cut", "Opposite to what was expected here",
+               "The stated link is", " Peak snow water", "the snow that feeds this stream", "Arctic stream:")
+for (cd in cards) {
+  hit <- old_words[vapply(old_words, function(w) any(grepl(w, lines_of(cd), fixed = TRUE)), logical(1))]
+  check(!length(hit), sprintf("%s %s: a 2026-12-2 phrase: %s", cd$site, cd$response, paste(hit, collapse = ", ")))
+}
 
 # ---- under LANG=C the page gets real characters, not byte escapes ----------------
 if (requireNamespace("htmltools", quietly = TRUE)) {
