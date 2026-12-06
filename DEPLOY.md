@@ -22,7 +22,7 @@ twelve files in `scripts/runtime_manifest_files.R`: `app.R`, `helpers.R`,
 recovery backups, cache, `legacy/`, README images or download-only packages.
 
 The climate driver card needs four of them: the shared climate layer `R/climate.R` (version
-2026-12-2) with its stated driver table `data/driver_priors.csv` and the aquatic weather file
+2026-12-3) with its stated driver table `data/driver_priors.csv` and the aquatic weather file
 `data/climate_aquatic.rds`, all three copied byte for byte from the suite's release and never
 edited here, and the yearly feed `data/annual_signals.rds`, which
 `scripts/build_annual_signals.R` builds from the bundle. If any of them is missing on Connect the

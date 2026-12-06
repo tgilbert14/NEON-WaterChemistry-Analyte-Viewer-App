@@ -26,7 +26,7 @@ each sampling point, not Driver ingestion.
 ## In-app climate driver card (December 2026)
 
 What the app shows, on the Seasonal pattern tab, from the NEON suite's shared
-climate layer (`R/climate.R`, `data/driver_priors.csv`, version 2026-12-2) and
+climate layer (`R/climate.R`, `data/driver_priors.csv`, version 2026-12-3) and
 `data/climate_aquatic.rds` (Daymet v4 R1 at each aquatic sampling point, 1991
 to 2025):
 
@@ -73,26 +73,33 @@ to 2025):
   `effort-audit/drivers-water.md`, 2026-12-05). Lag 0 inside the water year.
   The rivers (BLWA, FLNT, TOMB) and the seven lakes state no conductance
   driver and wait for NEON discharge or lake level; CRAM alone states a DOC
-  driver (Pace and Cole 2002), so nine sites state no driver at all.
+  driver (Pace and Cole 2002). The two Puerto Rico streams (CUPE, GUIL) state
+  no conductance driver either: hurricane years (2017, 2022) dominate a record
+  this short, and the weather record at the sampling point does not hold
+  Hurricane Maria (September 2017 reads as a dry month); they wait for NEON
+  discharge and storm dates. Eleven sites state no driver at all.
 - **Which response the card shows:** conductance, with a switch to DOC at the
   nine streams where both have a stated driver (BLDE, COMO, HOPB, LECO, LEWI,
   MAYF, POSE, WALK, WLOU); DOC alone at CRAM. The card opens on the analyte on
   screen when that analyte has a card at the site, otherwise on conductance.
 - **Strength words:** the layer's tiers. No r under six water years; a stated
   lead with low confidence stops at "suggestive"; "supported" needs ten or more
-  water years, p under 0.01, an interval clear of zero and the direction holding
-  with the trend removed.
+  water years, p under 0.01, an interval clear of zero and, with the trend
+  removed, an r that still clears zero. A "no clear link yet" card gives the r
+  a record this short would need.
 - **What it cannot say:** dilution or flushing as measured, loads,
   concentration-discharge slopes or flood effects (they wait for NEON discharge,
   DP4.00130.001). The weather is one 1 km pixel at the sampling point, not the
-  catchment; at COMO, MCRA, REDB and TECR the card says the snow that feeds the
-  stream falls higher up. Water years after 2025 wait for the next Daymet year.
-- **Cards on the committed feed (2026-12-05):** of the 34 cards a site opens
-  on, 3 are suggestive (KING, MAYF and REDB conductance), 21 show no clear
-  link, 1 has too few water years (SYCA, 2 of 6 so far) and 9 state no driver;
-  none is supported. With the DOC side of the nine switches, 43 cards: 4
-  suggestive (LEWI's DOC added), 28 no clear link, 2 too few (WALK's DOC, 5 of
-  6) and 9 with no stated driver.
+  catchment: at BLDE, COMO, MCRA, REDB, TECR and WLOU the card says snow that
+  falls higher in the catchment is not counted, and at ARIK, BLUE and SYCA
+  that the stream drains a far larger area. Water years after 2025 wait for
+  the next Daymet year.
+- **Cards on the committed feed (2026-12-05, layer 2026-12-3):** of the 34
+  cards a site opens on, 3 are suggestive (KING, MAYF and REDB conductance), 19
+  show no clear link, 1 has too few water years (SYCA, 2 of 6 so far) and 11
+  state no driver; none is supported. With the DOC side of the nine switches,
+  43 cards: 4 suggestive (LEWI's DOC added), 26 no clear link, 2 too few
+  (WALK's DOC, 5 of 6) and 11 with no stated driver.
 
 The feed is shaped for the cross-product Atlas, but the Atlas does not read it:
 the HOLD above stands until the suite's lead decides otherwise against the

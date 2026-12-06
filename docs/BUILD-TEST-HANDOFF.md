@@ -1,5 +1,53 @@
 # Build, test, and handoff record
 
+## 2026-12-05 MST - the shared climate layer 2026-12-3 on the driver card
+
+- Same branch `drivers/2026-12-2` and draft pull request #38. The entry below
+  is the 2026-12-2 record and stays as written.
+- The five layer files copied byte for byte from the 2026-12-3 release:
+  `R/climate.R` (`bb8fc3a7`), `data/driver_priors.csv` (`1d82047d`, 163 rows),
+  `data/climate_aquatic.rds` (`6b836831`), `data/aquatic_settings.csv`
+  (`4b65e621`) and `tests/test_climate.R` (`bd4ad47a`; 80 checks pass, 4 skip
+  in an app copy). `manifest.json`: three checksums, by
+  `node ci/manifest.mjs fix`. The feed, its builder and the app code are
+  unchanged; `tests/test_annual_signals.R` and `climate_ci_check()` pass as
+  before.
+- What the release changes on these cards: CUPE and GUIL conductance state no
+  driver and wait for NEON discharge and storm dates (the weather record at
+  the sampling point does not hold Hurricane Maria: September 2017 reads
+  131 mm at CUPE against a 252 mm normal, 4th driest of 35). A no-clear-link
+  card says "No clear link yet" and gives the r a record this short would
+  need. The pixel caveat shows at nine sites: snow that falls higher in the
+  catchment is not counted at BLDE, COMO, MCRA, REDB, TECR and WLOU, and the
+  stream drains a far larger area at ARIK, BLUE and SYCA. "peak snow water" is
+  lower case mid-sentence, and CARI and OKSR read "Arctic and subarctic
+  stream".
+- Measured on the committed feed: of the 34 cards a site opens on, 3
+  suggestive (KING, MAYF and REDB conductance), 19 no clear link, 1 too few
+  (SYCA, 2 of 6 water years so far) and 11 with no stated driver (BARC, BLWA,
+  CUPE, FLNT, GUIL, LIRO, PRLA, PRPO, SUGG, TOMB, TOOK). All 43: 4 suggestive,
+  26 no clear link, 2 too few and 11 with no stated driver. No card here
+  prints the one-year sentence ("Without 2018, r = ...") on the committed
+  feed.
+- `tests/test_climate_card.R`: the pixel caveat's sites and its two sentences
+  come from the layer's constants (`CLIMATE_AQUATIC_PIXEL_CAVEAT_SITES`, the
+  snow and basin lists and sentences), not typed here; CUPE and GUIL
+  conductance state no driver with the storm-dates wait; no card keeps a
+  2026-12-2 sentence. With the 2026-12-2 files in place the new test stops at
+  CUPE, and 29 cards carry an old sentence.
+- Card fit at 390 px (Playwright, 390 by 844, Chromium): the card is 353 px
+  wide and 313 to 417 px tall at the six sites below; COMO, with "A record
+  this short ..." and the snow caveat, is the tallest. The longest caveat the
+  layer can print (opposite, both p values and "Without 2018, r = +0.06."),
+  put into REDB's card in the page only, with its snow caveat, makes it 463 px.
+  In every case no line is wider than its box, the card body does not scroll
+  inside, the footer link stays in the card and the page does not scroll
+  sideways. At 1440 px the cards are one line per sentence, 198 to 233 px.
+- Looked at in Playwright at 1440 and 390 px: KING, SYCA, COMO (both sides),
+  CUPE, ARIK and OKSR, card and detail. No console or page errors; the scatter
+  is 750 px wide at 1440 and 324 px at 390.
+- Local proof on macOS, R 4.5.2: `BOOT_PORT=7452 bash ci/local.sh` passed.
+
 ## 2026-12-05 MST - this site's climate driver on the Seasonal pattern tab
 
 - Branch `drivers/2026-12-2` from `main` @ `1011b72`, which carries #35 and

@@ -22,7 +22,7 @@ Stage: live
 | Last executed refresh | scheduled run 47524684722 (2026-12-05, week 1) published `923dce7`: data through 2026-10-07 to 2026-11-17, 216,769 to 218,851 observations, none removed, 0 value changes. The next week-1 run is 2027-01-02 | TG-Data-Apps `node .claude/scripts/neon-suite-probe.mjs --app water-chem` |
 | 60-day schedule cutoff | 2027-02-03 from the main head commit (2026-12-05); any merge to `main` resets it | the probe |
 | Suite lint | 1 red, 0 yellow on `main` and on the polish branch, 2026-12-04: L16, `docs/neonize-playbook.md` is missing until PR #24 merges | TG-Data-Apps `node .claude/scripts/neon-suite-lint.mjs --app water-chem --worktree` |
-| Open PRs | #38, this site's climate driver on the Seasonal pattern tab (draft). This file's 2026-12-05 state arrived with it; #35 and #37 are merged | `gh pr list --repo tgilbert14/NEON-WaterChemistry-Analyte-Viewer-App` |
+| Open PRs | #38, this site's climate driver on the Seasonal pattern tab, on the shared climate layer 2026-12-3 (draft). This file's 2026-12-05 state arrived with it; #35 and #37 are merged | `gh pr list --repo tgilbert14/NEON-WaterChemistry-Analyte-Viewer-App` |
 | Open issues | #30 refresh review: its December candidate merged in PR #36 and the issue is still open; #29 NEON change log 116804 (Br, Cl, F at all sites, 2017-11-02 to 2023-10-17) not yet dispositioned | `gh issue list --repo tgilbert14/NEON-WaterChemistry-Analyte-Viewer-App` |
 
 ## Now (P1: blocks a ship, a refresh, a demo or a user)
