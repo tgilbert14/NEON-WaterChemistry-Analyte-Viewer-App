@@ -2485,12 +2485,16 @@ server <- function(input, output, session) {
   })
   drv_resp <- reactiveVal(NULL)
   # A new site, or a new main analyte, opens the card on its default response.
+  # It runs before the outputs (priority above 0): the card and its scatter read
+  # drv_resp() and input$site, so after them it would invalidate both again in
+  # the flush they had just run in, the pattern Shiny's browser refused on a
+  # phone with dates_owner().
   observeEvent(list(input$site, main_a()), {
     off <- drv_offered()
     def <- drv_default_response(off, main_a())
     drv_resp(def)
     if (length(off) > 1L) updateRadioButtons(session, "drv_resp", selected = def)
-  }, ignoreNULL = FALSE)
+  }, ignoreNULL = FALSE, priority = 100)
   observeEvent(input$drv_resp, {
     if (isTRUE(input$drv_resp %in% drv_offered())) drv_resp(input$drv_resp)
   })
