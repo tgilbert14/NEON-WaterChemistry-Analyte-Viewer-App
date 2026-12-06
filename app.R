@@ -982,8 +982,8 @@ function wcVeilOff(){ wcHold=null; var o=document.getElementById('wcOverlay'); i
    the landing tab arrived. The hold ends when (1) the server says the flush with
    that switch has gone (wcVeilFlushed), (2) the context band names the site, and
    (3) the server answers a ping sent after both, so the work the same load set off
-   has been flushed too (wcVeilPong). Then the veil clears. There is no timer
-   beyond the 30 s safety above. */
+   has been flushed too (wcVeilPong). Then the veil clears and focus goes to the
+   band. There is no timer beyond the 30 s safety above. */
 var wcHold=null, wcPingSeq=0;
 function wcVeilHold(site){ wcHold={site:site, flushed:false, ping:0}; wcVeilOn(); }
 function wcVeilFlushed(site){ if(wcHold && wcHold.site===site){ wcHold.flushed=true; wcVeilSettle(); } }
@@ -994,7 +994,20 @@ function wcVeilSettle(){
   wcHold.ping=++wcPingSeq;
   try{ Shiny.setInputValue('wc_ready_ping', wcHold.ping, {priority:'event'}); }catch(e){ wcVeilOff(); }
 }
-function wcVeilPong(n){ if(!wcHold || wcHold.ping!==n) return; wcVeilOff(); }
+function wcVeilPong(n){ if(!wcHold || wcHold.ping!==n) return; wcVeilOff(); wcFocusBand(); }
+/* After a site load, keyboard focus goes to the context band (the site's name and
+   record), as the hero band takes it in the other suite apps; a person already on
+   a visible control outside the splash keeps their focus. The band's own div takes
+   it: the output container around it has display: contents and cannot. */
+function wcFocusBand(){
+  var b=document.querySelector('#context_band .context-band'); if(!b) return;
+  var a=document.activeElement;
+  var inUse=!!a && a!==document.body && a!==document.documentElement && a!==b && document.contains(a) &&
+    a.getClientRects().length>0 && !(a.closest && (a.closest('#splash') || a.closest('.leaflet-popup')));
+  if(inUse) return;
+  b.setAttribute('tabindex','-1');
+  try{ b.focus({preventScroll:true}); }catch(e){ b.focus(); }
+}
 /* color_mode (the dark-mode toggle) is intentionally NOT here: it only re-themes
    the page, it never re-binds data, so raising the working veil on it was a false
    load. The veil now fires only on genuinely data-bound changes. */
