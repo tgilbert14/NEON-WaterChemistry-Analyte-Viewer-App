@@ -1573,8 +1573,9 @@ server <- function(input, output, session) {
   # reactive re-ran every reader each time: the picker markers were cleared and
   # redrawn twice in the second after "Change site", closing a popup just opened.
   # A reactiveVal tells its readers only when phone versus desktop changes.
+  # It runs ahead of the outputs (priority), as dates_owner below does.
   narrow_now <- reactiveVal(FALSE)
-  observeEvent(input$client_w, narrow_now(isTRUE((input$client_w %||% 1200) < 700)))
+  observeEvent(input$client_w, narrow_now(isTRUE((input$client_w %||% 1200) < 700)), priority = 100)
   narrow  <- function() narrow_now()
   # dates_d() is the EFFECTIVE date window. input$dates belongs to the site that
   # was selected when it last changed (dates_owner). Right after a site switch the
@@ -1585,8 +1586,14 @@ server <- function(input, output, session) {
   # if the update turns out to be a no-op, the owner simply stays stale and
   # dates_d() keeps returning the same span, which equals input$dates anyway.
   # (dateRangeInput fires on calendar close; no debounce needed.)
+  # The owner is set before any output runs (priority). Set after them, it
+  # invalidated outputs that had just run in the same flush: on a phone the
+  # splash's map_hint, hidden in that same message, was then sent with its
+  # earlier value, and Shiny's client refused the whole flush ("unexpected state
+  # of 'invalidated'"), so the band, the summary strip and the Overview stayed on
+  # the site just left.
   dates_owner <- reactiveVal(NULL)
-  observeEvent(input$dates, dates_owner(isolate(input$site)), ignoreNULL = FALSE)
+  observeEvent(input$dates, dates_owner(isolate(input$site)), ignoreNULL = FALSE, priority = 100)
   dates_d <- reactive({
     s <- input$site; d <- input$dates
     if (!is.null(s) && s %in% D$sites_meta$site && !identical(dates_owner(), s)) site_span(s) else d
