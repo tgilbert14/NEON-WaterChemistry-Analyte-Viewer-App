@@ -1,5 +1,65 @@
 # Build, test, and handoff record
 
+## 2026-12-05 MST - this site's climate driver on the Seasonal pattern tab
+
+- Branch `drivers/2026-12-2` from `main` @ `1011b72`, which carries #35 and
+  #37. Pull request #38 (draft).
+- The NEON suite's shared climate layer, version 2026-12-2, copied byte for
+  byte: `R/climate.R`, `data/driver_priors.csv`, `data/climate_aquatic.rds`
+  (Daymet v4 R1 at each aquatic sampling point, 1991 to 2025),
+  `data/aquatic_settings.csv` and `tests/test_climate.R` (56 checks pass, 4
+  skip in an app copy). Nothing in them is edited here.
+- `scripts/build_annual_signals.R` builds `data/annual_signals.rds`
+  (`neon-annual-signals-v1`) from the committed bundle: `swc_spc` and
+  `swc_doc`, one value per site and water year (October to September, named by
+  the year it ends in), the median of the monthly medians; effort is the months
+  sampled. A water year is thin with fewer than three quarters of the site's
+  usual months or with at least half its months mostly below detection; the
+  values the app gates as implausible are left out. 725 rows, 34 sites, water
+  years 2012 to 2026, 103 thin. `tests/test_annual_signals.R` rebuilds the feed
+  and compares it by content, recomputes every row with dplyr, and checks
+  fixtures and base rates.
+- The card, below the seasonal chart: the setting line, the driver line, the
+  caveat line and, at COMO, MCRA, REDB and TECR, the pixel caveat. Conductance
+  at 24 sites, DOC alone at CRAM, and a switch at the nine streams where both
+  have a stated driver (BLDE, COMO, HOPB, LECO, LEWI, MAYF, POSE, WALK, WLOU),
+  opening on DOC while DOC is the analyte on screen. Of the 43 cards: 4
+  suggestive (KING, MAYF and REDB conductance, LEWI DOC), 29 no clear link, 1
+  too few (WALK DOC, 5 of 6 water years so far) and 9 with no stated driver
+  (BARC, SUGG, LIRO, PRLA, PRPO, TOOK, BLWA, FLNT, TOMB). The footer link opens
+  the detail: the water years against the driver (thin ones hollow, labels
+  placed by `label_positions()`), the drivers tried with r and corrected p,
+  the water years left out and the noted ones, how the yearly number is made,
+  and where the weather comes from.
+- Published files: twelve. `app.R` sorts its list by code point
+  (`method = "radix"`), the order of the receipt checks' `jq sort_by(.key)`;
+  a locale sort puts `R/climate.R` after `data/` and the receipt would never
+  match. `manifest.json` regenerated with `node ci/manifest.mjs fix`.
+- CI: `tests/test_climate_card.R` builds every card; `ci/test.sh` runs
+  `climate_ci_check("data", "aquatic", c("swc_spc", "swc_doc"))`; the browser
+  smoke requires REDB's card on the Seasonal pattern tab.
+- Refresh: the producer rebuilds the feed before `write_manifest.R`, the
+  validator runs `tests/test_annual_signals.R` (it passes with only that job's
+  packages: jsonlite, digest, dplyr, tidyr, tibble), and the publisher carries
+  the feed in both archives, both path allowlists, `git diff --quiet` and
+  `git add`. The layer files survive a refresh: `refresh_data.R` writes only
+  the bundle, the gitignored coverage table and its receipt, the publisher
+  commits on top of the source revision, and `verify_refresh_candidate.R`
+  already requires every listed runtime file with its manifest checksum.
+- Text from the layer is marked UTF-8 before it reaches the page
+  (`clim_utf8()`): under `LANG=C`, as in the cold-start smoke, `source()`
+  leaves its literals unmarked and htmltools prints the minus sign as bytes.
+  The card and feed tests pass under `LANG=C` too.
+- Looked at in Playwright at 1440 and 390 px: SYCA, REDB, COMO (both sides),
+  CRAM, LEWI (both sides) and PRPO, card and detail. No console or page
+  errors, no sideways scroll; the scatter is 750 px wide at 1440 and 324 px
+  at 390.
+- Local proof on macOS, R 4.5.2: `BOOT_PORT=7452 bash ci/local.sh` passed.
+- After the merge: TG-Data-Apps `.claude/neon/suite.json` lists eight receipt
+  files for `water-chem`; it needs the twelve, or the suite probe reports
+  live != HEAD on a live app that matches. `live`'s browser smoke now also
+  needs REDB's card.
+
 ## 2026-12-05 MST - the lock and `manifest.json` record what `check` installs
 
 - Branch `deps/lock-suite-versions` on `main` @ `dad0ead`, which carries #34 and

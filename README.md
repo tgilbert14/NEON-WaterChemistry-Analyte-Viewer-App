@@ -53,7 +53,9 @@ The app sleeps between visits on the free tier; the first load after a quiet spe
 
 5. **See the seasonal cycle.** **Seasonal pattern** shows each month's spread as a box plot and
    splits the monthly record into a trend and a repeating seasonal cycle (STL). The chart says how
-   many months were filled in by interpolation.
+   many months were filled in by interpolation. Below it, **This site's climate driver** sets the
+   site's yearly specific conductance (or dissolved organic carbon, where that has a stated
+   driver) against the weather it is expected to follow, and says what the record shows so far.
 
    ![Monthly box plots of specific conductance at Sycamore Creek beside an STL chart of observed values, trend, and trend plus seasonal cycle](assets/walkthrough-05-seasonal.jpg)
 
@@ -107,6 +109,7 @@ its sample size.
 | Latest value (overview cards) | The most recent value of the analyte at the site in the window, with its month, the number of samples, and how many were below the detection limit. | The month matters: an analyte can stop being sampled (at Sycamore Creek the latest ANC is from March 2020). |
 | Spearman ρ (overview card, Correlations) | Whether two analytes rise and fall together, even if not in a straight line: +1 together, 0 no relationship, −1 opposite. Computed only on dates where both were sampled; n is that number of dates. The bracket is a 95% interval (Fisher z, Bonett-Wright standard error) on an effective sample size n × (1 − r<sub>x</sub>r<sub>y</sub>) / (1 + r<sub>x</sub>r<sub>y</sub>) when both series are autocorrelated in the same direction. Pearson r is shown alongside. | Rows with fewer than 8 paired samples, or with 25% or more of their matched samples below detection, are greyed and exploratory only (Helsel 2012). The screen tests about 34 analytes at once, so some low p-values appear by chance: treat it as hypothesis-generating, never confirmatory. |
 | R², adjusted R², slope, p-value (Relationship) | Ordinary least squares on date-paired samples. R² is the share of the secondary analyte's variance explained by the main one; the p-value tests whether the slope differs from zero; the band is the 95% confidence interval. | These are repeated measures through time, not independent observations, so temporal autocorrelation makes the p-value optimistic (the lag-1 autocorrelation is shown). Correlation is not causation: both analytes may track a third driver such as discharge or season. |
+| This site's climate driver (Seasonal pattern) | One value per water year (October to September, named by the year it ends in): the median of the monthly medians of field specific conductance, or of DOC, so each sampled month counts once. The weather is Daymet at the site's sampling point. The expected driver comes from the site's setting through the suite's stated table (`data/driver_priors.csv`), stated before any test, never picked as the best correlation. The card prints the setting, the expected driver with the result, and what the record shows so far: too few water years, no clear link, opposite to what was expected, suggestive or supported, with a permutation p-value. | No r is shown under 6 water years. A water year with fewer than three quarters of the site's usual sampled months, or mostly below detection, is drawn hollow in the detail chart and left out of the test. Rivers and most lakes have no stated driver, and the card says what it waits for (NEON discharge, lake level). The weather is one 1 km pixel, not the catchment: at COMO, MCRA, REDB and TECR the snow that feeds the stream falls higher up, and the card says so. An association, not a measured dilution or flushing. |
 | Monthly climatology and STL trend (Seasonal pattern) | The main analyte's monthly means, split by STL (Seasonal-Trend decomposition using Loess) into a trend, a repeating seasonal cycle and a remainder. Needs at least 24 months across at least 2 years. | Interior months with no sample are linearly interpolated before decomposing, and the count is stamped on the chart; long gaps appear as smooth ramps and can understate real variability. Descriptive of the record, not a calibrated forecast. |
 | Estimate, RMSE and skill (Predictor) | A `glm` on this site's records estimating the main analyte from its three most-correlated analytes, validated with repeated k-fold cross-validation. RMSE is the typical out-of-sample miss in the analyte's units; skill compares it with a mean-only baseline (+50% means half the baseline's error; negative means worse than guessing the average). | The three predictors are chosen on the full record, so the cross-validated RMSE is mildly optimistic: treat it as a floor on the true error. An interpolation aid, not a calibrated sensor. |
 | Site median (Search; the map colour) | Search uses each site's median over its bundled record; the map uses the median in the chosen date window. Both leave out implausible extremes, and below-detection samples count at their reported detection-limit value. | Search greys rows 25% or more below detection and shows no median when over half are; the map draws such a site grey. |
@@ -140,6 +143,14 @@ its sample size.
   > https://data.neonscience.org/data-products/DP1.20093.001 on 2026-10-26. Provisional data have
   > no DOI and can still change.
 
+- **Weather for the climate driver card:** [Daymet v4 R1](https://doi.org/10.3334/ORNLDAAC/2129)
+  daily 1 km estimates at each aquatic site's sampling point, 1991 to 2025, in
+  `data/climate_aquatic.rds`. It and `R/climate.R`, `data/driver_priors.csv` and
+  `data/aquatic_settings.csv` are the NEON suite's shared climate layer (version 2026-12-2),
+  copied byte for byte and never edited here. The yearly conductance and DOC the card tests are
+  `data/annual_signals.rds` (contract `neon-annual-signals-v1`, the suite's shared yearly
+  shape), built from the bundle by `scripts/build_annual_signals.R`. The cross-product Atlas does
+  not read it: `docs/DRIVER-KNOWLEDGE-PACKAGE.md` keeps Water's Driver ingestion on hold.
 - **License:** NEON data are released under
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The app derives summary metrics; the
   underlying measurements are unaltered. Unit labels are checked against reviewed targets and fail
@@ -189,13 +200,14 @@ in `NEON_TOKEN` (see `.env.example`). These are the steps the refresh workflow r
 ```sh
 Rscript --vanilla scripts/refresh_data.R        # pull, build data/neon_swc.rds, refuse a shrunken record
 Rscript --vanilla scripts/build_search_index.R  # rebuild data/search_index.rds
+Rscript --vanilla scripts/build_annual_signals.R  # rebuild data/annual_signals.rds (the climate card's years)
 Rscript --vanilla scripts/write_manifest.R      # refresh manifest checksums; keeps the package lock
 ```
 
 ## How it refreshes and deploys
 
 - **Deploy:** Posit Connect Cloud watches `main` and republishes on every push to it, using
-  `manifest.json` (the eight runtime files in `scripts/runtime_manifest_files.R` and a reviewed
+  `manifest.json` (the twelve runtime files in `scripts/runtime_manifest_files.R` and a reviewed
   103-package lock at the versions `check` installs; `terra` stays at 1.8-50, and `neonUtilities`
   is not in it). A reviewed merge
   to `main` is the deploy. The `live` workflow then waits until the live app serves the merged
@@ -228,6 +240,11 @@ www/                      pin-card script and its vendored image library
 data/neon_swc.rds         the NEON bundle the app reads at startup
 data/search_index.rds     per-site medians for Search
 data/codebook.csv         column and analyte dictionary shipped with the exports
+data/annual_signals.rds   yearly conductance and DOC per site and water year (the climate card, the Atlas feed)
+data/climate_aquatic.rds  Daymet weather at each aquatic sampling point (shared climate layer)
+data/driver_priors.csv    the suite's stated climate drivers (shared climate layer)
+data/aquatic_settings.csv each site's coordinates and setting, for the layer's test (shared climate layer)
+R/climate.R               the shared climate layer: settings, stated drivers, the test and the card lines
 manifest.json             what Connect Cloud deploys (runtime files and the package lock)
 config/                   the reviewed package lock and the NEON change-log watch list
 scripts/                  fetch, bundle, manifest, unit-contract, smoke and review scripts

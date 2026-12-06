@@ -19,6 +19,63 @@ source-to-Driver parity evidence.
 
 The `ADOPT` row is a reusable contract decision, not an ecological promotion.
 
+The in-app climate driver card (December 2026, below) does not change these
+dispositions: it is the app's own descriptive association with the weather at
+each sampling point, not Driver ingestion.
+
+## In-app climate driver card (December 2026)
+
+What the app shows, on the Seasonal pattern tab, from the NEON suite's shared
+climate layer (`R/climate.R`, `data/driver_priors.csv`, version 2026-12-2) and
+`data/climate_aquatic.rds` (Daymet v4 R1 at each aquatic sampling point, 1991
+to 2025):
+
+- **Responses:** `swc_spc`, field specific conductance, and `swc_doc`, DOC. One
+  value per site and water year (October to September, named by the year it
+  ends in): the median of the monthly medians, so each sampled month counts once
+  and NEON's extra flow-event samples do not outweigh the rest. Effort is the
+  months sampled. A water year is thin when it has fewer months than three
+  quarters of the site's usual count (the median months per calendar year over
+  2018 to 2025 without 2020, rounded up: 12 need 9, 8 need 6, 6 need 5) or when
+  at least half of its months are mostly below detection; thin years are drawn
+  and left out of the test. The values the app gates as implausible are left
+  out. Built by `scripts/build_annual_signals.R` into `data/annual_signals.rds`
+  (contract `neon-annual-signals-v1`); `tests/test_annual_signals.R` rebuilds it
+  and recomputes every row independently.
+- **Drivers:** stated per setting in `data/driver_priors.csv` before any test,
+  never chosen from the data (Brooke's design note,
+  `effort-audit/drivers-water.md`, 2026-12-05). Lag 0 inside the water year.
+  Rivers (BLWA, FLNT, TOMB) and six of the seven lakes state no conductance
+  driver and wait for NEON discharge or lake level; CRAM states a DOC driver
+  (Pace and Cole 2002).
+- **Which response the card shows:** conductance, with a switch to DOC at the
+  nine streams where both have a stated driver (BLDE, COMO, HOPB, LECO, LEWI,
+  MAYF, POSE, WALK, WLOU); DOC alone at CRAM; DOC first while DOC is the analyte
+  on screen.
+- **Strength words:** the layer's tiers. No r under six water years; a stated
+  lead with low confidence stops at "suggestive"; "supported" needs ten or more
+  water years, p under 0.01, an interval clear of zero and the direction holding
+  with the trend removed.
+- **What it cannot say:** dilution or flushing as measured, loads,
+  concentration-discharge slopes or flood effects (they wait for NEON discharge,
+  DP4.00130.001). The weather is one 1 km pixel at the sampling point, not the
+  catchment; at COMO, MCRA, REDB and TECR the card says the snow that feeds the
+  stream falls higher up. Water years after 2025 wait for the next Daymet year.
+- **Design changes inside the tested years:** SYCA's study reach moved upstream
+  in January 2022 (change log 60906), and the lakes' inlet and outlet samples
+  end in 2018 (16402). The feed notes both years and the card's detail lists
+  them; the test pools the years on both sides. Split at the change, on the
+  committed feed (2026-12-05): SYCA has 3 tested water years before the move
+  (2019 to 2021) and 2 after it (2023 and 2024; 2026 waits for the weather
+  record), too few for a test on either side, against "no clear link" over 6
+  pooled; CRAM's DOC from water year 2019 on gives 7 water years, r = +0.42,
+  p = 0.36, "no clear link", the same tier as the 9 pooled. Whether a card
+  should test within one design era is the suite lead's call.
+
+The feed is shaped for the cross-product Atlas, but the Atlas does not read it:
+the HOLD above stands until the suite's lead decides otherwise against the
+requirements below.
+
 ## Product and release identity
 
 - NEON product: `DP1.20093.001` — Surface Water Chemistry.

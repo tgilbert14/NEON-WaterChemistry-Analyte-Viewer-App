@@ -6,7 +6,7 @@
 > (this repo's `docs/neonize-playbook.md` is a pointer once PR #24 merges). App authority: `docs/BUILD-TEST-HANDOFF.md`,
 > `DEPLOY.md`, `docs/EXPERT-REVIEW.md`.
 
-As of: 2026-12-05 · Version: `main` at the merge of the lock update, PR #37 (before it `dad0ead`, 2026-12-05) ·
+As of: 2026-12-05 · Version: `main` at the merge of the climate driver card, PR #38 (before it `1011b72`, 2026-12-05) ·
 Stage: live
 
 ## Release and data state
@@ -15,25 +15,25 @@ Stage: live
 |---|---|---|
 | Live app | https://019ebf59-b2ff-a20a-cb35-6d227ca6261a.share.connect.posit.cloud/ | TG-Data-Apps `monitoring/sites.tsv` |
 | Cover | https://tgilbert14.github.io/NEON-WaterChemistry-Analyte-Viewer-App/ | |
-| Deployed revision | `dad0ead`: `live` run 47532348741 (2026-12-05) waited until the live app served the receipt of `main`'s manifest, then ran the browser smoke; green | `scripts/post_deploy_smoke.sh` |
+| Deployed revision | `1011b72`: `live` run 47537916040 (2026-12-05) waited until the live app served the receipt of `main`'s manifest, then ran the browser smoke; green | `scripts/post_deploy_smoke.sh` |
 | NEON product | `DP1.20093.001` · `RELEASE-2026` (DOI https://doi.org/10.48443/7b2c-ga32) for 2012-01-31 to 2024-12-18, plus `PROVISIONAL` from 2025-01-06 | the bundle's `built$neon_releases` |
 | Data through | main: 2026-11-17 (bundle from scheduled run 47524684722, merged in PR #36 on 2026-12-05). No review candidate is waiting | the landing view's "Data through" line |
 | Review branch | `automation/water-chemistry-data-refresh` @ `923dce7` from scheduled run 47524684722 (2026-12-05), merged in PR #36 after `check` passed on that head. Ahead 0: nothing is waiting | `gh api repos/tgilbert14/NEON-WaterChemistry-Analyte-Viewer-App/compare/main...automation/water-chemistry-data-refresh` |
 | Last executed refresh | scheduled run 47524684722 (2026-12-05, week 1) published `923dce7`: data through 2026-10-07 to 2026-11-17, 216,769 to 218,851 observations, none removed, 0 value changes. The next week-1 run is 2027-01-02 | TG-Data-Apps `node .claude/scripts/neon-suite-probe.mjs --app water-chem` |
 | 60-day schedule cutoff | 2027-02-03 from the main head commit (2026-12-05); any merge to `main` resets it | the probe |
 | Suite lint | 1 red, 0 yellow on `main` and on the polish branch, 2026-12-04: L16, `docs/neonize-playbook.md` is missing until PR #24 merges | TG-Data-Apps `node .claude/scripts/neon-suite-lint.mjs --app water-chem --worktree` |
-| Open PRs | #35, sampling changes on the charts (draft). This file's 2026-12-05 state arrived with #37, the lock update | `gh pr list --repo tgilbert14/NEON-WaterChemistry-Analyte-Viewer-App` |
+| Open PRs | #38, this site's climate driver on the Seasonal pattern tab (draft). This file's 2026-12-05 state arrived with it; #35 and #37 are merged | `gh pr list --repo tgilbert14/NEON-WaterChemistry-Analyte-Viewer-App` |
 | Open issues | #30 refresh review: its December candidate merged in PR #36 and the issue is still open; #29 NEON change log 116804 (Br, Cl, F at all sites, 2017-11-02 to 2023-10-17) not yet dispositioned | `gh issue list --repo tgilbert14/NEON-WaterChemistry-Analyte-Viewer-App` |
 
 ## Now (P1: blocks a ship, a refresh, a demo or a user)
 
-- [ ] With the lock update (PR #37) on `main`, confirm that `live` is green and that Connect compiled sf 1.1-1 on its own image, then move this to Recently shipped with the merge SHA. The lock and `manifest.json` hold the 103 package records `check` installs (35 versions moved, among them shiny 1.14.0, bslib 0.11.0 and sf 1.1-1; `terra` stays at 1.8-50) · owner Tim · evidence: PR #37, the 2026-12-05 handoff entry
+- [ ] With the climate driver card (PR #38) on `main`, confirm that `live` is green: the receipt now hashes twelve files, and the browser smoke needs REDB's card on the Seasonal pattern tab · owner Tim · evidence: PR #38, the 2026-12-05 handoff entry
 - [ ] Disposition NEON change log 116804 in `config/neon-product-watch.json` (58% of the bundle's Br, Cl and F rows fall in its window) · owner brooke, then Tim · evidence: issue #29
 
 ## Next (P2: real, not urgent)
 
 - [ ] Set `CARTO_BASEMAP_KEY` as a Connect content variable and republish; the app serves the Esri grey fallback until then · owner Tim · evidence: `DEPLOY.md`
-- [ ] Update any TG-Data-Apps checkout older than #144 before probing the suite: its `.claude/neon/suite.json` lists six receipt files for `water-chem`, so it reports live != HEAD on a live app that matches (current `main` lists all eight) · owner Tim · evidence: `scripts/runtime_manifest_files.R`
+- [ ] When PR #38 merges, add `R/climate.R`, `data/annual_signals.rds`, `data/climate_aquatic.rds` and `data/driver_priors.csv` to the `water-chem` receipt files in TG-Data-Apps `.claude/neon/suite.json` (its `main` lists eight on 2026-12-05); until then the suite probe reports live != HEAD on a live app that matches · owner Tim · evidence: `scripts/runtime_manifest_files.R`
 - [ ] Specific conductance has 15 values under 5% of their site median that pass the physical-range floor of 0.5 µS/cm (12 field, 3 lab; for example ARIK field 0.60 and 3.20 µS/cm against a site median of 504.5); a low-side site-relative bound is brooke's call · owner brooke · evidence: the December polish handoff entry
 - [ ] A ruleset on `main` (pull request required, 0 approvals, no force-push or deletion; required check `check / check`) · owner Tim · evidence: suite audit appendix, branch-protection finding
 - [ ] Confirm the 86804 TPC/TPN window on a tokened pull with `laboratoryName` (the 108 remaining rows are single replicates) · owner brooke · evidence: `config/neon-product-watch.json`
@@ -53,9 +53,12 @@ Stage: live
 ## Owner decisions pending
 
 - The Site Explorer in the in-app registry · options: list it / leave it out · recommendation: leave it out until the roster decision; the registry lists the ten Shiny explorers · asked on 2026-10-26 in `reports/status/water-chem.md`
+- The climate card across a logged design change (SYCA's reach move, January 2022; the lakes' inlet and outlet samples, ending 2018) · options: pool the water years on both sides, as now / test within one design era · measured: within one era SYCA has 3 tested water years before the move and 2 after, too few on both sides (6 pooled, no clear link); CRAM's DOC from water year 2019 on is 7 water years, r = +0.42, p = 0.36, no clear link, as pooled · asked on 2026-12-05 in PR #38
 
 ## Recently shipped (so cold-boot agents do not re-open it)
 
+- 2026-12-05 · sampling changes on every water chart, month-balanced medians, and how each site was sampled · PR #35 · merge `1011b72` · verified live (`live` run 47537916040)
+- 2026-12-05 · the lock and `manifest.json` record the 103 packages `check` installs (shiny 1.14.0, bslib 0.11.0, sf 1.1-1; `terra` stays at 1.8-50) · PR #37 · merge `4432d94` · verified live (`live` run 47534936039)
 - 2026-12-05 · December data: through 2026-11-17, 218,851 observations (+2,082), from scheduled run 47524684722 · PR #36 · merge `dad0ead` · verified live (`live` run 47532348741)
 - 2026-12-05 · `refresh-data.yml` runs on its schedule and by hand only; pull requests run `check` · PR #34 · merge `36e2b82` · verified live (`live` run 47531733944)
 - 2026-10-28 · the v5 bundle (data through 2026-10-07, release tags recorded) and the finish-round code · PR #26 · merge `6046f89`; post-deploy browser smoke waits for the deep link · PR #28 · merge `ff58473` · verified live (receipt matches, 2026-12-04)
