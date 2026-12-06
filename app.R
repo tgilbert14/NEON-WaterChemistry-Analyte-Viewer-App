@@ -15,6 +15,9 @@ suppressWarnings(suppressMessages({
   library(shinyjs)   # map-first splash: show/hide("splash") / show/hide("mainTabsWrap")
 }))
 source("helpers.R")
+# The shared climate layer (NEON suite, version in CLIMATE_PRIORS_VERSION). It is
+# copied byte for byte and never edited here; a change comes as a new version.
+source("R/climate.R")
 
 # ---- basemap --------------------------------------------------------------
 # CARTO watermarks unauthenticated basemaps.cartocdn.com raster tiles ("API KEY
@@ -67,11 +70,15 @@ add_suite_basemap <- function(map, basemap = "light_all", noWrap = FALSE) {
 options(shiny.sanitize.errors = TRUE)                 # never leak a raw R error to the page
 shinyOptions(cache = cachem::cache_disk(file.path(tempdir(), "neon-cache"), max_size = 50 * 1024^2))
 
+# Sorted by code point (method = "radix"), the order manifest.json's keys and
+# the receipt checks (jq sort_by) use; a locale sort would put "R/climate.R"
+# after "data/...".
 WATER_RUNTIME_FILES <- sort(c(
-  "app.R", "helpers.R", "scripts/water_unit_contract.R",
-  "data/codebook.csv", "data/neon_swc.rds", "data/search_index.rds",
+  "app.R", "helpers.R", "scripts/water_unit_contract.R", "R/climate.R",
+  "data/annual_signals.rds", "data/climate_aquatic.rds", "data/codebook.csv",
+  "data/driver_priors.csv", "data/neon_swc.rds", "data/search_index.rds",
   "www/pincards.js", "www/vendor/html-to-image-1.11.11.js"
-))
+), method = "radix")
 WATER_RUNTIME_RECEIPT <- paste(
   unname(tools::md5sum(WATER_RUNTIME_FILES)), collapse = "."
 )
@@ -223,6 +230,22 @@ SEARCH_DEF_ANALYTE <- if (length(SEARCH_ANALYTE_CHO)) {
   if ("specificConductanceField" %in% SEARCH_ANALYTE_CHO) "specificConductanceField" else unname(SEARCH_ANALYTE_CHO[1])
 } else ""
 
+## ---- This site's climate driver (loaded once) ------------------------------
+# Each aquatic site's own Daymet pixel and the stated driver table
+# (data/climate_aquatic.rds, data/driver_priors.csv, read by climate_load()),
+# and the yearly conductance and DOC (data/annual_signals.rds, built from the
+# committed bundle by scripts/build_annual_signals.R). A missing or failing file
+# hides the card and logs why; nothing else in the app reads them.
+CLIM <- tryCatch(climate_load("data/climate_aquatic.rds"), error = function(e) {
+  message("[climate] data/climate_aquatic.rds did not load, so no driver card is shown: ", conditionMessage(e))
+  NULL
+})
+CLIM_FEED <- tryCatch(readRDS("data/annual_signals.rds"), error = function(e) {
+  message("[climate] data/annual_signals.rds did not load, so no driver card is shown: ", conditionMessage(e))
+  NULL
+})
+if (is.null(CLIM)) message("[climate] no driver card is shown: the climate layer did not load.")
+
 # Site choices: rich labels, only sites that actually have data
 site_tbl   <- D$sites_meta |> arrange(siteName)
 SITE_CHO   <- setNames(site_tbl$site, paste0(site_tbl$site, " · ", site_tbl$siteName))
@@ -343,6 +366,32 @@ aqua_theme <- bs_theme(
     .value-box .help-q { color: currentColor; }
     .card-header { font-weight:600; }
     .scope-note { color: var(--bs-secondary); font-style: italic; font-size:.82rem; }
+    /* this site's climate driver (Seasonal pattern tab): the rail is amber for a
+       suggestive result, teal for a supported one, grey otherwise */
+    .drv-body { border-left:4px solid #9aa4ad; padding:.1rem 0 .1rem .8rem; margin:.2rem 0; }
+    .drv-body.drv-tier-suggestive { border-left-color:#C98A1E; }
+    .drv-body.drv-tier-supported { border-left-color:#0E7C9B; }
+    .drv-line { margin:0 0 .35rem; font-size:.92rem; line-height:1.45; }
+    .drv-line:last-child { margin-bottom:0; }
+    .drv-setting { font-weight:600; }
+    .drv-caveat, .drv-pixel { color:var(--bs-secondary-color); }
+    .drv-pixel { font-size:.85rem; }
+    .drv-scope { font-size:.8rem; font-weight:600; padding:.15rem .6rem; border-radius:1rem;
+                 background:rgba(14,124,155,.1); color:#0a5f78; }
+    [data-bs-theme='dark'] .drv-scope { color:#6ee6f0; background:rgba(52,198,216,.14); }
+    .drv-card .shiny-input-container { margin:0; width:auto; }
+    .drv-card .shiny-input-radiogroup > .control-label { position:absolute; width:1px; height:1px; padding:0;
+                                                         margin:-1px; overflow:hidden; clip:rect(0,0,0,0);
+                                                         white-space:nowrap; border:0; }
+    .drv-card .shiny-input-radiogroup .radio-inline { min-height:44px; display:inline-flex; align-items:center;
+                                                      gap:.35rem; margin:0 .9rem 0 0; padding:0; cursor:pointer;
+                                                      font-size:.85rem; font-weight:600; }
+    .drv-card .shiny-input-radiogroup .radio-inline input { position:static; margin:0; }
+    .drv-modal-note { font-size:.88rem; }
+    .drv-list-head { margin-bottom:.2rem; }
+    .drv-years { font-size:.86rem; margin:0 0 .8rem; padding-left:1.2rem; }
+    .drv-table-wrap { overflow-x:auto; }
+    .drv-table th, .drv-table td { font-size:.85rem; }
     .preset-reason { background: rgba(14,124,155,.06); border-left:3px solid var(--bs-primary);
                      padding:.5rem .75rem; border-radius:.3rem; font-size:.86rem; margin-bottom:.4rem; }
 
@@ -1341,7 +1390,18 @@ ui <- page_fillable(
           withSpinner(plotlyOutput("stl", height = 430), type = 8, color = "#0E7C9B", hide.ui = TRUE),
           card_footer(class = "scope-note",
             "Descriptive of the real monthly record, not a calibrated forecast; needs at least 24 months. ",
-            actionLink("hs_seasonal", "How this site was sampled", class = "info-link"))))
+            actionLink("hs_seasonal", "How this site was sampled", class = "info-link")))),
+      # This site's climate driver: one yearly response (a switch where both
+      # conductance and DOC have a stated driver) against the weather at the
+      # sampling point. The details open from the footer link. Left out when the
+      # climate layer or the yearly feed did not load (the log says which).
+      if (!is.null(CLIM) && !is.null(CLIM_FEED)) card(class = "drv-card",
+        card_header(div(class = "d-flex justify-content-between align-items-center gap-2 flex-wrap",
+                        span(bs_icon("cloud-sun"), " This site's climate driver"),
+                        uiOutput("drv_switch", inline = TRUE))),
+        uiOutput("drv_card"),
+        card_footer(class = "scope-note",
+          actionLink("drv_detail", "Why this driver, and the water years behind it", class = "info-link")))
     ),
     nav_panel(
       "Predictor", icon = bs_icon("cpu"),
@@ -2360,6 +2420,190 @@ server <- function(input, output, session) {
                                          site = input$site, narrow = narrow())
     p1 |> plotly_theme(mode(), narrow()) |> plotly_clean(paste0(input$site, "_STL"))
   }, mode()) })
+
+  ## ---- This site's climate driver (R/climate.R, data/annual_signals.rds) ----
+  # The driver comes from the site's setting through the stated table
+  # (data/driver_priors.csv), never from a search for the best correlation. The
+  # response is the feed's yearly value with thin water years left out; the
+  # weather is the site's own Daymet pixel. The card is light: the setting, the
+  # driver, the caveat and, where the layer returns one, the pixel caveat.
+  drv_offered <- reactive({
+    s <- input$site
+    if (is.null(CLIM) || is.null(s) || !nzchar(s)) character(0) else drv_responses(CLIM, s)
+  })
+  drv_resp <- reactiveVal(NULL)
+  # A new site, or a new main analyte, opens the card on its default response.
+  observeEvent(list(input$site, main_a()), {
+    off <- drv_offered()
+    def <- drv_default_response(off, main_a())
+    drv_resp(def)
+    if (length(off) > 1L) updateRadioButtons(session, "drv_resp", selected = def)
+  }, ignoreNULL = FALSE)
+  observeEvent(input$drv_resp, {
+    if (isTRUE(input$drv_resp %in% drv_offered())) drv_resp(input$drv_resp)
+  })
+  drv_state <- reactive({
+    s <- input$site; r <- drv_resp()
+    if (is.null(CLIM) || is.null(s) || is.null(r) || !r %in% drv_offered()) return(NULL)
+    t <- drv_test(CLIM, CLIM_FEED, s, r)
+    if (is.null(t)) return(NULL)
+    list(site = s, response = r, test = t, lines = drv_lines(t, r))
+  })
+
+  output$drv_switch <- renderUI({
+    off <- drv_offered()
+    if (!length(off)) return(NULL)
+    short <- vapply(off, function(r) DRV_WORDS[[r]][["short"]], character(1))
+    if (length(off) == 1L)
+      return(tags$span(class = "drv-scope", title = DRV_WORDS[[off]][["noun"]], DRV_WORDS[[off]][["chip"]]))
+    radioButtons("drv_resp", label = tags$span(class = "visually-hidden", "Yearly measurement on the card"),
+                 choices = setNames(off, short), inline = TRUE,
+                 selected = drv_default_response(off, isolate(main_a())))
+  })
+
+  output$drv_card <- renderUI({
+    st <- drv_state()
+    if (is.null(st) || is.null(st$lines))
+      return(div(class = "drv-body", tags$p(class = "drv-line", "No climate card for this site.")))
+    ln <- st$lines
+    div(class = paste0("drv-body drv-tier-", ln$tier %||% "none"),
+      tags$p(class = "drv-line drv-setting", ln$setting),
+      if (!is.null(ln$driver)) tags$p(class = "drv-line drv-driver", ln$driver),
+      if (!is.null(ln$caveat)) tags$p(class = "drv-line drv-caveat", ln$caveat),
+      if (!is.null(ln$note)) tags$p(class = "drv-line drv-caveat", ln$note),
+      if (!is.null(ln$pixel_caveat)) tags$p(class = "drv-line drv-pixel", ln$pixel_caveat))
+  })
+
+  # every water year with a value, paired with the expected main driver
+  drv_pairs_r <- reactive({
+    st <- drv_state(); if (is.null(st)) return(NULL)
+    drv_pairs(CLIM, CLIM_FEED, st$site, st$response, st$test)
+  })
+
+  output$drv_scatter <- renderPlotly({ safe_plotly({
+    st <- drv_state(); cp <- drv_pairs_r()
+    if (is.null(st) || is.null(cp)) return(plotly_message("No paired water years yet.", mode()))
+    m <- cp$m; L <- cp$L; w <- DRV_WORDS[[st$response]]
+    tested <- m[!m$thin, , drop = FALSE]
+    m$pos <- label_positions(m$x, m$y)       # close points put their years on different sides
+    m$tip <- ifelse(m$thin, "<br>thin: drawn, left out of the test", "")
+    hover <- paste0("Water year %{text}<br>", L$label, ": %{x:.0f} ", cp$unit,
+                    "<br>", w[["plural"]], ": %{y:.3g} ", w[["unit"]], "%{customdata}<extra></extra>")
+    p <- plot_ly()
+    for (thin in c(FALSE, TRUE)) {
+      d <- m[m$thin == thin, , drop = FALSE]
+      if (!nrow(d)) next
+      p <- add_trace(p, data = d, x = ~x, y = ~y, type = "scatter", mode = "markers+text",
+                     text = ~response_year, textposition = ~pos, customdata = ~tip,
+                     textfont = if (thin) list(size = 11, color = "#8a949c") else list(size = 11),
+                     cliponaxis = FALSE,
+                     marker = if (thin) list(size = 9, color = "rgba(0,0,0,0)", line = list(color = "#8a949c", width = 1.5))
+                              else list(size = 9, color = COL$main),
+                     name = if (thin) "thin water year" else "water year tested", hovertemplate = hover)
+    }
+    if (nrow(tested) >= 6 && is.finite(L$r)) {
+      fit <- stats::lm(y ~ x, data = tested); xs <- range(tested$x)
+      p <- add_lines(p, x = xs, y = as.numeric(stats::predict(fit, data.frame(x = xs))), inherit = FALSE,
+                     line = list(color = "#8a97a8", dash = "dash", width = 1.5), hoverinfo = "skip",
+                     name = "straight-line fit")
+    }
+    layout(p, showlegend = FALSE, margin = list(t = 18, r = 16),
+           xaxis = list(title = sprintf("%s (%s)", L$label, cp$unit), zeroline = FALSE),
+           yaxis = list(title = w[["axis"]], zeroline = FALSE)) |>
+      plotly_theme(mode()) |>
+      config(displayModeBar = FALSE)
+  }, mode()) })
+
+  observeEvent(input$drv_detail, {
+    st <- drv_state(); if (is.null(st)) return()
+    t <- st$test; ln <- st$lines; s <- st$site; w <- DRV_WORDS[[st$response]]
+    pri <- clim_utf8(t$priors); lead <- pri[pri$tier == "lead", , drop = FALSE]
+    why <- if (nrow(lead)) lead[1, ] else if (!is.null(t$none)) as.data.frame(clim_utf8(t$none), stringsAsFactors = FALSE) else NULL
+    src <- if (!is.null(why) && nzchar(why$source_label %||% "")) {
+      word <- if (identical(why$basis, "published study")) "Source: " else "Related: "
+      lab <- htmltools::htmlEscape(why$source_label)
+      HTML(paste0(word, if (nzchar(why$source_url %||% ""))
+        sprintf("<a href='%s' target='_blank' rel='noopener'>%s</a>",
+                htmltools::htmlEscape(why$source_url, attribute = TRUE), lab) else lab, "."))
+    }
+    between <- clim_utf8(t$setting$between)
+    cp <- drv_pairs_r()
+    n_tested <- if (!is.null(cp)) sum(!cp$m$thin) else 0L
+    # where the driest (or smallest) and wettest drawn years sit in the pixel's record
+    context <- if (!is.null(cp) && nrow(cp$m)) {
+      pick <- unique(c(cp$m$year[which.min(cp$m$x)], cp$m$year[which.max(cp$m$x)]))
+      words <- vapply(pick, function(yr)
+        sprintf("water year %d, %s", yr, clim_utf8(climate_rank_words(CLIM, s, cp$L$driver, yr)) %||% ""), "")
+      tags$p(class = "drv-modal-note", sprintf("%s at the sampling point: %s.", cp$L$label, paste(words, collapse = "; ")))
+    }
+    links <- clim_utf8(t$links)
+    tested <- !is.null(links) && nrow(links) > 0L
+    tab <- if (tested) {
+      fmt_r <- function(r) ifelse(is.finite(r), sub("-", intToUtf8(0x2212), sprintf("%+.2f", r), fixed = TRUE), "")
+      # as the card prints p (R/climate.R): three places under 0.1, two above
+      fmt_p <- function(p) ifelse(!is.finite(p), "", ifelse(p < 0.001, "under 0.001",
+                                  ifelse(p < 0.1, formatC(p, format = "f", digits = 3), formatC(p, format = "f", digits = 2))))
+      role <- c(lead = "Expected main driver", second = "Second stated driver", explore = "Also tried")[links$role]
+      tags$table(class = "table table-sm drv-table",
+        tags$thead(tags$tr(tags$th("Driver"), tags$th("Role"), tags$th("Water years"), tags$th("r"),
+                           tags$th("Corrected p"))),
+        tags$tbody(lapply(seq_len(nrow(links)), function(i) tags$tr(
+          tags$td(links$label[i]), tags$td(unname(role[i])), tags$td(links$n[i]),
+          tags$td(if (links$n[i] >= 6) fmt_r(links$r[i]) else ""),
+          tags$td(if (links$n[i] >= 6) fmt_p(links$p_adj[i]) else "")))))
+    }
+    # the water years the test left out, and notes on the ones it kept; only
+    # where a driver is tested
+    f <- if (tested) drv_feed_rows(CLIM_FEED, s, st$response) else NULL
+    thin <- if (!is.null(f)) f[f$thin, , drop = FALSE] else NULL
+    noted <- if (!is.null(f)) f[!f$thin & nzchar(f$note), , drop = FALSE] else NULL
+    year_list <- function(x) tags$ul(class = "drv-years",
+      lapply(seq_len(nrow(x)), function(i) tags$li(sprintf("%d: %s.", x$year[i], sub("\\.$", "", x$note[i])))))
+    wy_last <- CLIM$meta$years[2]
+    px <- CLIM$pixel[CLIM$pixel$site == s, , drop = FALSE]
+    showModal(modalDialog(
+      title = HTML(sprintf("This site's climate driver <span class='si-code'>(%s)</span>", htmltools::htmlEscape(s))),
+      easyClose = TRUE, size = "l", footer = modalButton("Close"),
+      tags$p(tags$b(ln$setting), if (length(between) == 1L && !is.na(between) && nzchar(between)) paste0(" ", between)),
+      if (!is.null(why)) tags$p(tags$b(if (nrow(lead)) sprintf("Why this driver for yearly %s. ", w[["plural"]])
+                                       else sprintf("Why no weather driver is stated for yearly %s. ", w[["plural"]])),
+                                paste0(sub("\\.$", "", why$reason), ". "), src),
+      if (nrow(lead) && nzchar(lead$waiting_for[1] %||% ""))
+        tags$p(tags$b("What it waits for. "), paste0(toupper(substr(lead$waiting_for[1], 1, 1)),
+                                                    sub("\\.$", "", substring(lead$waiting_for[1], 2)), ".")),
+      if (!is.null(cp)) tagList(
+        plotlyOutput("drv_scatter", height = "320px"),
+        tags$p(class = "drv-modal-note",
+          if (n_tested < 6) sprintf("%d of 6 water years so far. No direction or correlation is drawn before six.", n_tested)
+          else paste("Each point is one water year (October to September, named by the year it ends in) against the same",
+                     "water year's weather. Hollow points are thin water years: drawn, and left out of the test.",
+                     "The dashed line is a straight-line fit to the filled points.")),
+        context),
+      if (!is.null(tab)) tagList(
+        tags$p(class = "drv-modal-note", tags$b("Every driver tried on this card. "),
+               "Only the expected main driver can be called supported; a second driver can say no more than suggestive. ",
+               "The corrected p counts every driver tried."),
+        div(class = "drv-table-wrap", tab)),
+      if (!is.null(thin) && nrow(thin)) tagList(
+        tags$p(class = "drv-modal-note drv-list-head", tags$b("Water years left out of the test.")),
+        year_list(thin)),
+      if (!is.null(noted) && nrow(noted)) tagList(
+        tags$p(class = "drv-modal-note drv-list-head", tags$b("Notes on water years in the test."),
+               " They are tested with the rest."),
+        year_list(noted)),
+      tags$p(class = "drv-modal-note", tags$b("How the yearly number is made. "),
+             sprintf(paste("Each water year's %s is the median of its monthly medians, so each sampled month counts once",
+                           "and the extra samples NEON times to high flows do not outweigh the rest. %s"),
+                     w[["plural"]], attr(CLIM_FEED, "thin_rule") %||% "")),
+      tags$p(class = "drv-modal-note", tags$b("Where the weather comes from. "),
+        HTML(sprintf(paste0("Seasonal rain and snow are from <a href='%s' target='_blank' rel='noopener'>Daymet v4 R1</a>, ",
+                            "daily 1 km estimates for %d to %d at this site's sampling point%s, not across its catchment. ",
+                            "Water years after %d wait for the weather record."),
+                     htmltools::htmlEscape(CLIM$meta$doi, attribute = TRUE), CLIM$meta$years[1], wy_last,
+                     if (nrow(px) && is.finite(px$pixel_elevation_m[1]))
+                       sprintf(" (the pixel sits at %s m)", format(round(px$pixel_elevation_m[1]), big.mark = ",")) else "",
+                     wy_last)))))
+  })
 
   ## ---- Predictor ----
   # field/lab measurements of the same property — exclude as predictors (circular)

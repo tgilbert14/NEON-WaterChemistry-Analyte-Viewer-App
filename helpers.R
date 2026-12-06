@@ -1297,3 +1297,117 @@ kfold_rmse <- function(data, target, predictors, k = 10, reps = 5, seed = 42) {
   }
   list(rmse = sqrt(mean(errs, na.rm = TRUE)), n = nrow(d), null_rmse = null_rmse)
 }
+
+## ---- This site's climate driver (R/climate.R, data/annual_signals.rds) -----
+# The card on the Seasonal pattern tab. The yearly responses are swc_spc (field
+# specific conductance) and swc_doc (DOC), one value per water year (October to
+# September, named by the year it ends in) from data/annual_signals.rds; the
+# weather is each site's own Daymet pixel in data/climate_aquatic.rds. The
+# driver comes from data/driver_priors.csv, never from a search over drivers.
+# These take the loaded layer `b` (climate_load()) and the feed as arguments, so
+# the tests run them without Shiny; app.R wires them to the selected site.
+DRV_RESPONSES <- c(swc_spc = "specificConductanceField", swc_doc = "DOC")
+DRV_WORDS <- list(
+  swc_spc = c(noun = "Specific conductance", plural = "specific conductance", short = "Conductance",
+              chip = "Yearly conductance",
+              axis = paste0("Specific conductance (", intToUtf8(0xB5), "S/cm)"), unit = paste0(intToUtf8(0xB5), "S/cm")),
+  swc_doc = c(noun = "Dissolved organic carbon", plural = "dissolved organic carbon", short = "DOC",
+              chip = "Yearly DOC",
+              axis = "Dissolved organic carbon (mg/L)", unit = "mg/L"))
+
+# Text from R/climate.R is UTF-8. Sourced under LANG=C (the cold-boot smoke),
+# its literals are unmarked and htmltools prints a minus sign as "<e2><88><92>",
+# so valid unmarked strings are declared UTF-8 before they reach the page (the
+# same reasoning as wrap_plotly_label()). Lists and data frames are walked.
+clim_utf8 <- function(x) {
+  if (is.data.frame(x)) { x[] <- lapply(x, clim_utf8); return(x) }
+  if (is.list(x)) return(lapply(x, clim_utf8))
+  if (!is.character(x)) return(x)
+  u <- !is.na(x) & Encoding(x) == "unknown" & validUTF8(x)
+  Encoding(x)[u] <- "UTF-8"
+  x
+}
+
+# The responses the card offers at a site, conductance first: each one with a
+# stated main driver. Where neither has one, conductance alone, whose card says
+# that no driver is stated and what it waits for. Two responses get a switch.
+drv_responses <- function(b, site) {
+  if (is.null(b) || length(site) != 1L || is.na(site)) return(character(0))
+  st <- tryCatch(climate_setting(b, site), error = function(e) NULL)
+  if (is.null(st)) return(character(0))
+  has_lead <- vapply(names(DRV_RESPONSES), function(r) {
+    p <- tryCatch(climate_priors_for(b, site, r), error = function(e) NULL)
+    !is.null(p) && any(p$tier == "lead")
+  }, logical(1))
+  if (any(has_lead)) names(DRV_RESPONSES)[has_lead] else "swc_spc"
+}
+
+# Which offered response the card opens on: conductance, the design note's lead
+# response, except DOC while DOC is the analyte on screen.
+drv_default_response <- function(offered, analyte = NULL) {
+  if (!length(offered)) return(NULL)
+  if (identical(analyte, "DOC") && "swc_doc" %in% offered) "swc_doc" else offered[[1]]
+}
+
+# One site's rows of the feed for one response, oldest water year first.
+drv_feed_rows <- function(feed, site, response) {
+  if (is.null(feed)) return(NULL)
+  f <- feed[feed$site == site & feed$signal == response, , drop = FALSE]
+  if (nrow(f)) f[order(f$year), , drop = FALSE] else NULL
+}
+
+# The stated test: thin water years and undefined values are left out.
+drv_test <- function(b, feed, site, response) {
+  if (is.null(b)) return(NULL)
+  f <- drv_feed_rows(feed, site, response)
+  y <- if (is.null(f)) data.frame(year = integer(), value = numeric())
+       else f[!f$thin & is.finite(f$value), c("year", "value"), drop = FALSE]
+  tryCatch(climate_driver_test(b, site, response, y), error = function(e) NULL)
+}
+
+# The card's lines (setting, driver, caveat, tier, and pixel_caveat where the
+# layer returns one), in UTF-8.
+drv_lines <- function(test, response) {
+  w <- DRV_WORDS[[response]]
+  clim_utf8(climate_card_lines(test, w[["noun"]], w[["plural"]]))
+}
+
+# Every water year with a value paired with the expected main driver, thin ones
+# included and marked (the scatter draws them hollow; the test never sees them).
+# NULL when the card states no driver or no year pairs yet.
+drv_pairs <- function(b, feed, site, response, test) {
+  if (is.null(b) || is.null(test) || is.null(test$links)) return(NULL)
+  L <- test$links[test$links$role == "lead", , drop = FALSE]
+  f <- drv_feed_rows(feed, site, response)
+  if (!nrow(L) || is.null(f)) return(NULL)
+  f <- f[is.finite(f$value), , drop = FALSE]
+  m <- climate_pairs(climate_driver_series(b, site, L$driver[1]), f[, c("year", "value")], L$lag[1])
+  if (!nrow(m)) return(NULL)
+  i <- match(m$response_year, f$year)
+  m$thin <- f$thin[i]; m$note <- f$note[i]
+  list(m = m, L = clim_utf8(L[1, , drop = FALSE]),
+       unit = clim_utf8(climate_driver_words(b, site, L$driver[1])$unit))
+}
+
+# Where the year labels of a small scatter go: the side of each point with the
+# least overlap with labels already placed and with other points.
+# from NEON-Small-Mammal-Tracker-App@85effcc R/helpers.R
+label_positions <- function(x, y, w = 0.13, h = 0.09) {
+  n <- length(x); if (!n) return(character(0))
+  nx <- (x - min(x)) / max(diff(range(x)), 1e-9); ny <- (y - min(y)) / max(diff(range(y)), 1e-9)
+  side <- c("top center", "bottom center", "middle right", "middle left")
+  off <- list(c(0, h), c(0, -h), c(w / 2 + 0.03, 0), c(-w / 2 - 0.03, 0))
+  th <- 0.8 * h
+  hit <- function(cx, cy, bx, by, bw = w, bh = th) abs(cx - bx) < (w + bw) / 2 & abs(cy - by) < (th + bh) / 2
+  out <- character(n); lx <- ly <- rep(NA_real_, n)
+  for (i in order(-ny, nx)) {
+    cost <- vapply(seq_along(side), function(k) {
+      cx <- nx[i] + off[[k]][1]; cy <- ny[i] + off[[k]][2]
+      placed <- which(!is.na(lx))
+      sum(hit(cx, cy, lx[placed], ly[placed])) + sum(hit(cx, cy, nx[-i], ny[-i], 0.03, 0.05)) +
+        (cx < -0.02 || cx > 1.02) + 0.01 * (k - 1)
+    }, numeric(1))
+    k <- which.min(cost); out[i] <- side[k]; lx[i] <- nx[i] + off[[k]][1]; ly[i] <- ny[i] + off[[k]][2]
+  }
+  out
+}
