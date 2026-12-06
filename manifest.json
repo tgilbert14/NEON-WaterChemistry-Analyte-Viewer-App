@@ -3458,10 +3458,19 @@
   },
   "files": {
     "app.R": {
-      "checksum": "a908e04960f1711d57ec2feabc9d940f"
+      "checksum": "7ad99703aec8f088da57c8e1956c6dfa"
+    },
+    "data/annual_signals.rds": {
+      "checksum": "75c3118b775d3cbbd8be90810fc5309a"
+    },
+    "data/climate_aquatic.rds": {
+      "checksum": "6b8368315a185a5d70363604c433b313"
     },
     "data/codebook.csv": {
       "checksum": "91446ba3c0d4df7b1f2ece0abe633ca4"
+    },
+    "data/driver_priors.csv": {
+      "checksum": "1d82047d27a7f57f1f1b57ea79518138"
     },
     "data/neon_swc.rds": {
       "checksum": "9ff13bc69e7c1d28a23aeb239f3c885a"
@@ -3470,7 +3479,10 @@
       "checksum": "43fbb1def6d1f49d6cf516dd5e910915"
     },
     "helpers.R": {
-      "checksum": "20d89b2c84cd094e88a336ac0f617ee8"
+      "checksum": "71a97ae4044a8a399fcc6efc6eef6737"
+    },
+    "R/climate.R": {
+      "checksum": "bb8fc3a7c76767fb7a75c3b961291e2b"
     },
     "scripts/water_unit_contract.R": {
       "checksum": "a2e7a87ec353eb0afd8991b4b4ee7505"

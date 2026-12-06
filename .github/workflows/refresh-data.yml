@@ -244,6 +244,9 @@ jobs:
         run: |
           set -euo pipefail
           Rscript --vanilla scripts/build_search_index.R
+          # The yearly conductance and DOC behind the climate driver card,
+          # rebuilt from this bundle before the manifest takes its checksum.
+          Rscript --vanilla scripts/build_annual_signals.R
           Rscript --vanilla scripts/write_manifest.R
 
       - name: Verify the producer candidate
@@ -278,7 +281,7 @@ jobs:
       - name: Package the producer candidate
         run: |
           set -euo pipefail
-          tar -czf "$RUNNER_TEMP/water-refresh.tgz" data/neon_swc.rds data/search_index.rds data/codebook.csv manifest.json
+          tar -czf "$RUNNER_TEMP/water-refresh.tgz" data/neon_swc.rds data/search_index.rds data/codebook.csv data/annual_signals.rds manifest.json
 
       - name: Upload the producer candidate
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -361,6 +364,9 @@ jobs:
           # Pipeline-only tests: this job installs only jsonlite, digest, dplyr,
           # tidyr and tibble, so tests that source helpers.R run in build_candidate.
           Rscript --vanilla tests/test_runtime_manifest_files.R
+          # the yearly feed is what this bundle gives (helpers.R needs only
+          # dplyr, tidyr and tibble here)
+          Rscript --vanilla tests/test_annual_signals.R
           Rscript --vanilla tests/test_connect_package_lock.R
           Rscript --vanilla tests/test_unit_canonicalization.R
           Rscript --vanilla tests/test_water_refresh_review.R
@@ -383,7 +389,7 @@ jobs:
             echo "Verifier accepted an extra positional argument."
             exit 1
           fi
-          unexpected=$(git diff --name-only | grep -Ev '^(data/neon_swc[.]rds|data/search_index[.]rds|data/codebook[.]csv|manifest[.]json)$' || true)
+          unexpected=$(git diff --name-only | grep -Ev '^(data/neon_swc[.]rds|data/search_index[.]rds|data/codebook[.]csv|data/annual_signals[.]rds|manifest[.]json)$' || true)
           if [ -n "$unexpected" ]; then
             echo "Candidate changed paths outside the publication allowlist:"
             echo "$unexpected"
@@ -394,7 +400,7 @@ jobs:
       - name: Package independently validated bytes
         run: |
           set -euo pipefail
-          tar -czf "$RUNNER_TEMP/water-refresh-validated.tgz" data/neon_swc.rds data/search_index.rds data/codebook.csv manifest.json
+          tar -czf "$RUNNER_TEMP/water-refresh-validated.tgz" data/neon_swc.rds data/search_index.rds data/codebook.csv data/annual_signals.rds manifest.json
 
       - name: Upload independently validated candidate
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -465,7 +471,7 @@ jobs:
           MAIN_RDS="$RUNNER_TEMP/main-bundle.rds" Rscript --vanilla -e 'a <- readRDS(Sys.getenv("MAIN_RDS")); b <- readRDS("data/neon_swc.rds"); thru <- function(x) { v <- x$built$data_through; if (is.null(v) || is.na(v)) v <- as.character(max(x$swc_long$collectDate)); v }; cat(sprintf("data_changed=%s\nn_obs_before=%d\nn_obs_after=%d\ndata_through_before=%s\ndata_through_after=%s\n", tolower(!identical(a$swc_long, b$swc_long)), nrow(a$swc_long), nrow(b$swc_long), thru(a), thru(b)))' > "$RUNNER_TEMP/bundle-change.txt"
           tee -a "$GITHUB_OUTPUT" < "$RUNNER_TEMP/bundle-change.txt"
           data_changed=$(sed -n 's/^data_changed=//p' "$RUNNER_TEMP/bundle-change.txt")
-          if git diff --quiet -- data/neon_swc.rds data/search_index.rds data/codebook.csv manifest.json; then
+          if git diff --quiet -- data/neon_swc.rds data/search_index.rds data/codebook.csv data/annual_signals.rds manifest.json; then
             echo "No validated data change; no review branch created." | tee -a "$GITHUB_STEP_SUMMARY"
             { echo "published=false"; echo "provenance_only=false"; } >> "$GITHUB_OUTPUT"
             exit 0
@@ -476,7 +482,7 @@ jobs:
           else
             echo "provenance_only=false" >> "$GITHUB_OUTPUT"
           fi
-          unexpected=$(git diff --name-only | grep -Ev '^(data/neon_swc[.]rds|data/search_index[.]rds|data/codebook[.]csv|manifest[.]json)$' || true)
+          unexpected=$(git diff --name-only | grep -Ev '^(data/neon_swc[.]rds|data/search_index[.]rds|data/codebook[.]csv|data/annual_signals[.]rds|manifest[.]json)$' || true)
           if [ -n "$unexpected" ]; then
             echo "Validated artifact changed paths outside the publication allowlist:"
             echo "$unexpected"
@@ -490,7 +496,7 @@ jobs:
           git switch -C "$branch"
           git config user.name "neon-data-bot"
           git config user.email "neon-data-bot@users.noreply.github.com"
-          git add data/neon_swc.rds data/search_index.rds data/codebook.csv manifest.json
+          git add data/neon_swc.rds data/search_index.rds data/codebook.csv data/annual_signals.rds manifest.json
           git commit -m "data: propose validated water-chemistry refresh [bot]" -m "Produced from $SOURCE_SHA; complete roster, non-shrink baseline, deterministic index, manifest checksums, and independent validation passed."
           published_commit=$(git rev-parse HEAD)
           if [[ "$(git rev-parse HEAD^)" != "$SOURCE_SHA" ]]; then

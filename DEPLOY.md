@@ -7,7 +7,7 @@ The landing cover is GitHub Pages, served from `docs/`:
 
 ```
   Posit Connect Cloud                         GitHub Pages (docs/)
-  └─ runs the eight-file runtime allowlist    └─ landing cover, og:image card,
+  └─ runs the twelve-file runtime allowlist   └─ landing cover, og:image card,
      from main, republished on every push        one link to the app
 ```
 
@@ -15,10 +15,23 @@ The landing cover is GitHub Pages, served from `docs/`:
 
 Connect Cloud deploys from the public GitHub repo (`main`, primary file `app.R`) using
 `manifest.json`, and republishes on every push to `main`. The runtime contract is exactly the
-eight files in `scripts/runtime_manifest_files.R`: `app.R`, `helpers.R`,
-`scripts/water_unit_contract.R`, `data/codebook.csv`, `data/neon_swc.rds`,
+twelve files in `scripts/runtime_manifest_files.R`: `app.R`, `helpers.R`,
+`scripts/water_unit_contract.R`, `R/climate.R`, `data/annual_signals.rds`,
+`data/climate_aquatic.rds`, `data/codebook.csv`, `data/driver_priors.csv`, `data/neon_swc.rds`,
 `data/search_index.rds`, `www/pincards.js` and `www/vendor/html-to-image-1.11.11.js`. No
 recovery backups, cache, `legacy/`, README images or download-only packages.
+
+The climate driver card needs four of them: the shared climate layer `R/climate.R` (version
+2026-12-3) with its stated driver table `data/driver_priors.csv` and the aquatic weather file
+`data/climate_aquatic.rds`, all three copied byte for byte from the suite's release and never
+edited here, and the yearly feed `data/annual_signals.rds`, which
+`scripts/build_annual_signals.R` builds from the bundle. If any of them is missing on Connect the
+card is left out and the log says why; `ci/test.sh` runs the layer's `climate_ci_check()`, which
+fails when the three layer files are missing, from different releases or not in `manifest.json`,
+and the browser smoke requires REDB's card. `data/aquatic_settings.csv` ships with the layer for
+`tests/test_climate.R` and is not published. `app.R` sorts the list by code point
+(`method = "radix"`), the order of the receipt checks (`jq sort_by(.key)`), so its
+`ddl-runtime-receipt` equals the one they compute from `manifest.json`.
 
 Refresh the manifest whenever a runtime file changes:
 
@@ -109,7 +122,12 @@ The smoke scripts also read optional tuning variables (`SMOKE_*`, `WATER_CONNECT
 candidate changes the data, the workflow opens or comments on the issue "Water Chemistry
 refresh ready for review" with the branch, head commit, date range and observation delta. A
 weekly reminder comments when the branch has waited more than 14 days. Merging the PR is the
-deploy; the next `live` run closes the issue. A weekly NEON watch compares the product's
+deploy; the next `live` run closes the issue. The producer rebuilds `data/annual_signals.rds` from
+the candidate bundle before it writes the manifest, the validator runs
+`tests/test_annual_signals.R` on it, and the publisher carries it with the bundle, the search
+index, the codebook and `manifest.json`; those five are the only paths a refresh may change. The
+shared climate layer files are not touched: the publisher commits on top of the source revision,
+so they stay as committed and stay in the manifest. A weekly NEON watch compares the product's
 change log and releases with `config/neon-product-watch.json` and opens one issue listing
 anything not yet reviewed.
 

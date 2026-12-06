@@ -19,6 +19,16 @@ stopifnot(length(app_def) == 1L)
 app_list <- eval(app_def[[1]][[3]], envir = baseenv())
 stopifnot(is.character(app_list), !anyDuplicated(app_list))
 stopifnot(identical(sort(app_list), sort(WATER_RUNTIME_FILES)))
+# app.R sorts its list by code point, the order of manifest.json's keys and of
+# the receipt checks (jq sort_by in ci/live.sh and the runtime smoke); a locale
+# sort would place "R/climate.R" after "data/..." and the receipt would differ.
+stopifnot(identical(app_list, sort(WATER_RUNTIME_FILES, method = "radix")))
+stopifnot(identical(app_list[1:3], c("R/climate.R", "app.R", "data/annual_signals.rds")))
+# the climate driver card's files are published; the layer's coordinate record
+# (data/aquatic_settings.csv) is read only by tests/test_climate.R
+stopifnot(all(c("R/climate.R", "data/climate_aquatic.rds", "data/driver_priors.csv",
+                "data/annual_signals.rds") %in% WATER_RUNTIME_FILES))
+stopifnot(!"data/aquatic_settings.csv" %in% WATER_RUNTIME_FILES)
 
 # every allowlisted file exists in the repository
 stopifnot(all(file.exists(file.path(repo_root, WATER_RUNTIME_FILES))))
