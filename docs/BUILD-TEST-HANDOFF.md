@@ -1,5 +1,55 @@
 # Build, test, and handoff record
 
+## 2026-12-06 MST - a tab chosen as a site finishes loading stays chosen
+
+- Branch `fix/ready-after-flush` from `main` `a6429c7`, a draft pull request.
+  The suite brief: a tab a person picks just as a site finishes loading was
+  switched back to the landing tab.
+- Cause here: `enter_site()` showed the tabs at once (shinyjs messages go out
+  at once), while `nav_select("main_tabs", tab)` and the site update reach the
+  browser with the end of the flush, and Shiny reports idle just before that
+  flush. In session (Change site, then Explore from the map popup) the click's
+  veil cleared at that idle with the tabs on screen, and a tab chosen then was
+  switched back: 0 of 11 kept on `main`.
+- Fix: the splash, tabs and splash-guide calls run in
+  `session$onFlushed(..., once = TRUE)` after `nav_select()`, and the phone
+  scroll to the tabs runs after the reveal. When the tabs were hidden and the
+  site is already selected (a deep link to the default site SYCA, or Explore on
+  the site just left), the reveal raises the working veil itself and clears it
+  after the next flush. On shiny 1.14 the veil already rose on that path,
+  because the select binding fires `shiny:inputchanged` on every update even
+  when the value does not change; on `main` it rose only after the tabs had
+  shown unveiled, with an idle before the switch.
+- Checks: `tests/test_tab_after_load.R` reads `enter_site()` from the parse
+  tree; it fails on the previous `app.R` and on four broken variants (tabs
+  shown before the switch, veil on every load, no nested clear, `once`
+  dropped). `scripts/check_tab_after_load.mjs` is a browser check, not a
+  runtime file: 5 sites cold plus 5 in-session switches, exit 0 here (10 of 10
+  kept) and exit 1 on `main` (5 of 10, every in-session switch, switched back).
+- Measured on this Mac (R 4.5.2, shiny 1.14.0, Playwright 1.62.1 Chromium),
+  `main` against this branch: cold ARIK, HOPB and CRAM kept 9 of 9 on both;
+  cold SYCA read at the first idle with the tabs on screen 0 of 3 on `main`,
+  3 of 3 here, where the first such moment is the veil clearing after the
+  switch; in session 0 of 11 and 16 of 16; Explore on the site just left
+  switched back on `main`, kept here, with no veil left up after 6 s; the
+  flagship button and browser Back kept on both. On both: no console errors
+  at 1440 and 390 px, `?site=` kept, the picker after a deep link and Change
+  site shows 34 markers with loaded tiles (15 at 1440, 4 at 390), the Explore
+  popup is closed after a load, and the served page keeps `ddl-app-ready`,
+  the runtime receipt, the title and `lang`. `BOOT_PORT=7437 bash ci/local.sh`
+  passed.
+- Measured and not changed: Search's "Go to site" while the tabs show still
+  loses a tab chosen at ready (0 of 3 on both): the click raises the veil and
+  the idle before the flush clears it. The veil clears before the context band
+  names the site (cold 9 of 9, in session 3 of 3, on both): the band draws in a
+  later cycle, after the tabs report that they are visible. Focus stays on the
+  page body after a load on both. The probe's third in-session switch once
+  found no CRAM marker for 20 s, on `main` (1 of 4 runs) and here (2 of 6); a
+  direct run of the same steps found the marker 2 of 2.
+- Not verified: the deployed app, Safari and Firefox, a real phone.
+- Next: the lead decides on the Search path and on clearing the veil only
+  after the band draws; the options are in the pull request.
+
 ## 2026-12-05 MST - the shared climate layer 2026-12-3 on the driver card
 
 - Same branch `drivers/2026-12-2` and draft pull request #38. The entry below
