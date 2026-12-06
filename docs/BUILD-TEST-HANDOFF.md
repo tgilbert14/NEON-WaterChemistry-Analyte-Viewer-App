@@ -1,5 +1,64 @@
 # Build, test, and handoff record
 
+## 2026-12-06 MST - the shared climate layer 2026-12-4, statistics kept on one line, and the CI guard
+
+- Branch `layer/2026-12-4` from `main` `c5e8361`, a draft pull request; a
+  bounded worker for the lead. The entries below stay as written.
+- The five layer files copied byte for byte from the 2026-12-4 release:
+  `R/climate.R` (`e30e92d5`), `data/driver_priors.csv` (`97cccfda`),
+  `data/climate_aquatic.rds` (`63df4bb4`), `data/aquatic_settings.csv`
+  (`83f47d26`) and `tests/test_climate.R` (`14b198e3`; 85 checks pass, 5 skip
+  in an app copy). `climate_ci_check()` passes. The release is wording only:
+  no card changes tier and no number moves. What a reader sees change here:
+  the conductance reason under "Why this driver" at MART, MCRA, BIGC, TECR,
+  REDB and SYCA, and SYCA's "What it waits for", now "NEON discharge and
+  flood dates." No card line changes.
+- `tests/test_climate_card.R` pinned SYCA's old wait ("2022 reach move"),
+  which the release takes out of the desert stream row. It now pins the new
+  wait; with the 2026-12-3 files it fails at that check. The reach move is
+  still in the detail's list of water years left out, which the test checks
+  as before.
+- `climate_nbsp()` on the page text: the five card lines (`app.R:2526-2530`),
+  the detail's "in context" sentence (`:2596`), and the detail's setting line
+  and the text after it (`:2625`). Not the "Why this driver" line or a wait.
+  No statistic of the app's own is wrapped: the regression's r squared and p
+  print in a chart subtitle, and its HTML line reads "p-value (slope):".
+  `tests/test_climate_nbsp.R` reads `app.R`'s parse tree; it fails on `main`
+  (the setting line first) and on six altered copies (one line unwrapped,
+  the "in context" sentence, the detail's setting line, the text after it,
+  and a wrapped "Why this driver" line).
+- Measured (Playwright Chromium, the app with no NEON token and every outside
+  request refused), MAYF and COMO on the Seasonal pattern tab, the card and
+  the detail: at 375 and 1440 px, 7 statistics on 5 lines; 0 broke on `main`
+  and 0 here. A sweep of the card from 320 to 430 px, one px at a time: on
+  `main` MAYF broke at 25 widths (42 breaks) and COMO at 53 (53 breaks); here
+  0 and 0. Every statistic here holds a no-break space (14 of 14). No console
+  errors.
+- CI template from TG-Data-Apps `990deec`: `ci/parse.R` runs
+  `ci/setter-priority.R` ("setters ok: 38 observers in 4 R files"), and
+  `ci/local.sh` runs `ci/phone.mjs` after `boot.sh`. `ci/app.conf` sets
+  `PHONE_SITES="SYCA ARIK"`, `PHONE_PICKER="map #map"` and
+  `PHONE_BAND="#context_band"`. `ci/setter-priority.allow` is empty. The 15
+  shared files equal the template byte for byte.
+- `manifest.json`: four checksums (`app.R`, `R/climate.R`,
+  `data/climate_aquatic.rds`, `data/driver_priors.csv`) by
+  `node ci/manifest.mjs fix`. The runtime receipt is worked out at start from
+  the twelve files, so nothing else changes; `data/aquatic_settings.csv` stays
+  off the runtime list.
+- `BOOT_PORT=7831 bash ci/local.sh` passed: "phone ok: ?site=SYCA, then ARIK
+  through the picker, at 390 px; the band named ARIK 308 ms after Explore".
+  With `NODE_PATH=/nonexistent` it passed too, but the phone session still
+  ran: `ci/test.sh` installs Playwright 1.55.1 into this repo's
+  `node_modules`, and `ci/phone.mjs` finds it there. From a copy without
+  `node_modules` it skips with one line.
+- Left as they are: the version mentions in `DEPLOY.md`, `README.md`,
+  `docs/DRIVER-KNOWLEDGE-PACKAGE.md` and `docs/project-status.md`.
+- Commands and environment: macOS 27.2.1 arm64, R 4.5.2 (shiny 1.14.0),
+  Node 24.20.0, Playwright 1.62.1 for the measurement.
+- Next action: green CI on the draft pull request, then a person merges when
+  no refresh run is in progress, and checks that the live app serves the new
+  commit with the driver card showing.
+
 ## 2026-12-06 MST - the climate card's response is set before the outputs
 
 - Branch `fix/setter-priority` from `main` `0adbb69`, a draft pull request; a
