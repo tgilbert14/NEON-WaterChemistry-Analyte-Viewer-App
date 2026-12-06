@@ -128,8 +128,10 @@ check(grepl("Expected main driver: October to March rain", syca$lines$driver, fi
       "SYCA's expected main driver is October to March rain")
 check(identical(syca$test$links$driver[syca$test$links$role == "second"], "precip_monsoon"),
       "SYCA's second stated driver is the July to September rain")
-check(grepl("2022 reach move", syca$test$priors$waiting_for[syca$test$priors$tier == "lead"], fixed = TRUE),
-      "SYCA's stated lead names the 2022 reach move among what it waits for")
+# layer 2026-12-4: the desert stream row holds for any desert stream, so its wait
+# no longer names SYCA's 2022 reach move; the detail's list of years left out does
+check(identical(syca$test$priors$waiting_for[syca$test$priors$tier == "lead"], "NEON discharge and flood dates"),
+      "SYCA's stated lead waits for NEON discharge and flood dates (the 2026-12-4 table's wording)")
 # one design era: SYCA tests only water years after the reach move of January
 # 2022, and the detail's list of years left out says why for each earlier one;
 # the card itself adds no line for it
