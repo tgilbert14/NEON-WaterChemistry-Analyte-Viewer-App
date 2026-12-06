@@ -1,5 +1,39 @@
 # Build, test, and handoff record
 
+## 2026-12-06 MST - the climate card's response is set before the outputs
+
+- Branch `fix/setter-priority` from `main` `0adbb69`, a draft pull request; a
+  bounded worker for the lead. No refresh run in progress when pushed.
+- `observeEvent(list(input$site, main_a()), ...)`, which sets `drv_resp()` for a
+  new site or main analyte, runs at priority 100, as `dates_owner` and
+  `narrow_now` do since the entry below. `drv_card` and `drv_scatter` read
+  `drv_resp()` beside `input$site`, so at priority 0 they could run first and
+  be invalidated again in the same flush: the shape that made Shiny's client
+  refuse a whole flush on a phone. No session fails on `main`; the lead's static
+  scan of every observer found this one setter of that shape left at priority 0
+  (and none after this change).
+- Check: `tests/test_tab_after_load.R` adds this observer to its priority loop.
+  It fails on `main` `0adbb69` ("must run before the outputs (priority above
+  0)").
+- Measured, the app run with no NEON token and every non-local request refused:
+  - Phone probe, six sessions (four at 390 px, two at 1440 px; a picker load
+    or a cold `?site=SYCA`, then a switch to ARIK), on `0adbb69` and here: 6 of
+    6 sessions pass both times, 12 of 12 loads name the site, 0 console errors
+    at 390 and 1440 px, 0 refused flushes, 0 flushes with an output run twice.
+  - Seasonal pattern tab, site SYCA to ARIK, at 1440 and 390 px: `drv_card`
+    and `drv_switch` run once each, in one flush, on `0adbb69` and here. The
+    priority removes the order dependence; no double run was seen before it.
+    A main analyte change from field to lab specific conductance keeps the same
+    response and reruns neither, on both. `drv_scatter` sits in the detail
+    dialog and was not opened.
+- Commands and environment: macOS 27.2.1 arm64, R 4.5.2 (shiny 1.14.0, bslib
+  0.12.0), Node 24.20.0, Playwright 1.62.1 (Chromium 151). `BOOT_PORT=7491
+  bash ci/local.sh` PASS (static and parse, climate 80 passed and 4 skipped,
+  the ready-hold guard with the setters before the outputs, the Connect cold
+  boot and browser smoke, boot ok, manifest 12 files match).
+- Next action: green CI on the draft pull request, then a person merges when no
+  refresh run is in progress.
+
 ## 2026-12-06 MST - ready waits for the band, focus moves to it, and a phone keeps every flush
 
 - Branch `fix/ready-and-focus` from `main` `2d470dd`, a draft pull request.

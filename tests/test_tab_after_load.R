@@ -147,8 +147,11 @@ if (length(narrow_def) != 1L || grepl("reactive(", deparsed(narrow_def[[1]]$call
 # (priority above 0). Run after them, it invalidated outputs that had just run in
 # the same flush; on a phone the splash's map_hint, hidden in the same message,
 # was then sent with its earlier value, and Shiny's client refused the whole
-# flush, leaving the band and the Overview on the site just left.
-for (rv in list(c("input$dates", "dates_owner"), c("input$client_w", "narrow_now"))) {
+# flush, leaving the band and the Overview on the site just left. The climate
+# card's setter (2026-12-06) is the same pattern: drv_card and drv_scatter read
+# drv_resp() and input$site.
+for (rv in list(c("input$dates", "dates_owner"), c("input$client_w", "narrow_now"),
+                c("list(input$site, main_a())", "drv_resp"))) {
   obs <- find(exprs, function(e) fn_name(e) == "observeEvent" && length(e) >= 3L &&
                 identical(deparsed(e[[2]]), rv[[1]]) && grepl(paste0(rv[[2]], "("), deparsed(e[[3]]), fixed = TRUE))
   prio <- if (length(obs) == 1L) obs[[1]]$call$priority else NULL
