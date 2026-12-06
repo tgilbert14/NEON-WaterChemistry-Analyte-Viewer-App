@@ -976,7 +976,25 @@ function wcVeilOn(){ var o=document.getElementById('wcOverlay'); if(!o) return;
   o.style.display='flex';
   if(navigator.vibrate){ try{ navigator.vibrate(12); }catch(e){} }
   clearTimeout(wcSafety); wcSafety=setTimeout(wcVeilOff, 30000); }   /* never stick */
-function wcVeilOff(){ var o=document.getElementById('wcOverlay'); if(o) o.style.display='none'; clearTimeout(wcSafety); }
+function wcVeilOff(){ wcHold=null; var o=document.getElementById('wcOverlay'); if(o) o.style.display='none'; clearTimeout(wcSafety); }
+/* A site load (enter_site) holds the veil past shiny:idle, because Shiny reports
+   idle just before each flush and the idle alone said ready before the switch to
+   the landing tab arrived. The hold ends when (1) the server says the flush with
+   that switch has gone (wcVeilFlushed), (2) the context band names the site, and
+   (3) the server answers a ping sent after both, so the work the same load set off
+   has been flushed too (wcVeilPong). Then the veil clears. There is no timer
+   beyond the 30 s safety above. */
+var wcHold=null, wcPingSeq=0;
+function wcVeilHold(site){ wcHold={site:site, flushed:false, ping:0}; wcVeilOn(); }
+function wcVeilFlushed(site){ if(wcHold && wcHold.site===site){ wcHold.flushed=true; wcVeilSettle(); } }
+function wcBandNames(site){ var c=document.querySelector('#context_band .cb-site-code');
+  return !!c && (c.textContent||'').indexOf('('+site+')')>=0; }
+function wcVeilSettle(){
+  if(!wcHold || !wcHold.flushed || wcHold.ping || !wcBandNames(wcHold.site)) return;
+  wcHold.ping=++wcPingSeq;
+  try{ Shiny.setInputValue('wc_ready_ping', wcHold.ping, {priority:'event'}); }catch(e){ wcVeilOff(); }
+}
+function wcVeilPong(n){ if(!wcHold || wcHold.ping!==n) return; wcVeilOff(); }
 /* color_mode (the dark-mode toggle) is intentionally NOT here: it only re-themes
    the page, it never re-binds data, so raising the working veil on it was a false
    load. The veil now fires only on genuinely data-bound changes. */
@@ -1003,7 +1021,14 @@ try { document.addEventListener('shown.bs.tab', function(){
 /* working veil: raise on a heavy input change, clear when Shiny goes idle */
 try { $(document).on('shiny:inputchanged', function(e){
   if (window.WC_HEAVY && WC_HEAVY.indexOf(e.name)>=0 && window.wcVeilOn) wcVeilOn(); }); } catch(e){}
-try { $(document).on('shiny:idle', function(){ if (window.wcVeilOff) wcVeilOff(); }); } catch(e){}
+try { $(document).on('shiny:idle', function(){ if (window.wcVeilOff && !window.wcHold) wcVeilOff(); }); } catch(e){}
+/* a site load's hold waits for the context band to name the site */
+try { document.addEventListener('DOMContentLoaded', function(){
+  var b = document.getElementById('context_band');
+  if (b && window.MutationObserver)
+    new MutationObserver(function(){ if (window.wcVeilSettle) wcVeilSettle(); })
+      .observe(b, { childList: true, subtree: true, characterData: true });
+}); } catch(e){}
 
 /* first visit: the splash mascot waves hello once (localStorage-gated) */
 try { document.addEventListener('DOMContentLoaded', function(){
@@ -3278,6 +3303,10 @@ server <- function(input, output, session) {
     # the veil itself, so this path does not depend on that.
     veil_on_reveal <- !isTRUE(isolate(loaded())) && identical(isolate(input$site), site)
     phone <- isTRUE(isolate(narrow()))
+    # Hold the veil for this load (wcVeilHold in the veil script). Sent now, it
+    # reaches the browser before the idle Shiny sends ahead of this flush, which
+    # cleared a veil raised by a Search "Go to site" click before the switch.
+    shinyjs::runjs(sprintf("if (window.wcVeilHold) wcVeilHold('%s');", site))
     updateSelectizeInput(session, "site", selected = site)
     if (isTRUE(push) && !same_view)
       updateQueryString(paste0("?site=", utils::URLencode(site, reserved = TRUE)), mode = "push")
@@ -3293,9 +3322,12 @@ server <- function(input, output, session) {
       shinyjs::hide("splashGuide")
       if (veil_on_reveal) {
         shinyjs::runjs("if (window.wcVeilOn) wcVeilOn();")
-        # cleared at the next shiny:idle; if no work follows, at the next flush
-        session$onFlushed(function() shinyjs::runjs("if (window.wcVeilOff) wcVeilOff();"), once = TRUE)
+        # cleared at the next shiny:idle; if no work follows, at the next flush;
+        # while this load's hold lasts, the hold clears it instead
+        session$onFlushed(function() shinyjs::runjs("if (window.wcVeilOff && !window.wcHold) wcVeilOff();"), once = TRUE)
       }
+      # the switch to `tab` has landed: the hold now waits for the band
+      shinyjs::runjs(sprintf("if (window.wcVeilFlushed) wcVeilFlushed('%s');", site))
       # phone: the summary strip + band push the tabs below the fold; land on them
       if (phone)
         shinyjs::runjs("setTimeout(function(){var e=document.getElementById('main_tabs');if(e)e.closest('.card').scrollIntoView({behavior:'auto',block:'start'});},150)")
@@ -3327,6 +3359,15 @@ server <- function(input, output, session) {
     if (length(q$sec) == 1 && q$sec %in% pres)
       updateSelectizeInput(session, "analyte_secondary", selected = q$sec)
     enter_site(q$site, push = FALSE)
+  })
+
+  # The last step of a site load's veil hold: the browser pings once the switch
+  # has landed and the context band names the site, and the answer goes out after
+  # the flush that carries the work of everything sent before the ping.
+  observeEvent(input$wc_ready_ping, {
+    n <- suppressWarnings(as.integer(input$wc_ready_ping))
+    if (length(n) != 1L || is.na(n)) return(invisible())
+    session$onFlushed(function() shinyjs::runjs(sprintf("if (window.wcVeilPong) wcVeilPong(%d);", n)), once = TRUE)
   })
 
   # the shared load path used by the map popup, the About modal footer, and the
