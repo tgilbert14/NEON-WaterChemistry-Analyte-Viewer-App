@@ -3256,16 +3256,24 @@ server <- function(input, output, session) {
   enter_site <- function(site, tab = "Overview", push = TRUE) {
     if (is.null(site) || length(site) != 1 || !(site %in% D$sites_meta$site)) return(invisible())
     same_view <- isTRUE(isolate(loaded())) && identical(isolate(input$site), site)
+    phone <- isTRUE(isolate(narrow()))
     updateSelectizeInput(session, "site", selected = site)
     if (isTRUE(push) && !same_view)
       updateQueryString(paste0("?site=", utils::URLencode(site, reserved = TRUE)), mode = "push")
-    shinyjs::hide("splash"); shinyjs::show("mainTabsWrap")
-    shinyjs::hide("splashGuide")
     nav_select("main_tabs", tab)
     loaded(TRUE)   # arm the state-persist + deep-link observer (delighters 1 & 2)
-    # phone: the summary strip + band push the tabs below the fold; land on them
-    if (isTRUE(isolate(narrow())))
-      shinyjs::runjs("setTimeout(function(){var e=document.getElementById('main_tabs');if(e)e.closest('.card').scrollIntoView({behavior:'auto',block:'start'});},150)")
+    # nav_select() and updateSelectizeInput() reach the browser with the end of
+    # this flush, but shinyjs messages go out at once, and Shiny reports idle
+    # just before the flush. Shown at once, the tabs were on screen with no veil
+    # up before the switch to `tab` landed, and a tab chosen then was switched
+    # back. So the reveal waits for the flush.
+    session$onFlushed(function() {
+      shinyjs::hide("splash"); shinyjs::show("mainTabsWrap")
+      shinyjs::hide("splashGuide")
+      # phone: the summary strip + band push the tabs below the fold; land on them
+      if (phone)
+        shinyjs::runjs("setTimeout(function(){var e=document.getElementById('main_tabs');if(e)e.closest('.card').scrollIntoView({behavior:'auto',block:'start'});},150)")
+    }, once = TRUE)
     invisible(TRUE)
   }
 
