@@ -1568,7 +1568,14 @@ ui <- page_fillable(
 #======================================================================
 server <- function(input, output, session) {
   mode    <- reactive(input$color_mode %||% "light")
-  narrow  <- reactive(isTRUE((input$client_w %||% 1200) < 700))   # phone -> bigger chart text
+  # phone -> bigger chart text. client_w arrives as an event on every window
+  # resize, including the ones kickMaps and the tab-shown nudge send, so a plain
+  # reactive re-ran every reader each time: the picker markers were cleared and
+  # redrawn twice in the second after "Change site", closing a popup just opened.
+  # A reactiveVal tells its readers only when phone versus desktop changes.
+  narrow_now <- reactiveVal(FALSE)
+  observeEvent(input$client_w, narrow_now(isTRUE((input$client_w %||% 1200) < 700)))
+  narrow  <- function() narrow_now()
   # dates_d() is the EFFECTIVE date window. input$dates belongs to the site that
   # was selected when it last changed (dates_owner). Right after a site switch the
   # old site's window is still in input$dates until observeEvent(input$site)'s
