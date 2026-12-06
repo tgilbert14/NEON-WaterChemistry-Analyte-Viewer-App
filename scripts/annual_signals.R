@@ -21,14 +21,15 @@
 #         reported value (as in the app's site medians); nothing is substituted.
 #         NA only when the median falls among those non-detects.
 # effort  months of the water year with a sample of that analyte.
-# thin    TRUE when fewer months were sampled than three quarters of the site's
-#         usual count, rounded up, or when at least half of the monthly medians
-#         are below the detection limit (a month is below detection when at
-#         least half its samples are). A thin year keeps its value and is left
-#         out of the climate test.
-# note    why a year is thin, and any dated note (SAMPLING_NOTES) that starts in
-#         that water year, or a sampling gap that overlaps a year short of
-#         sampled months; "" otherwise.
+# thin    TRUE when the year is left out of the climate test: fewer months were
+#         sampled than three quarters of the site's usual count, rounded up; at
+#         least half of the monthly medians are below the detection limit (a
+#         month is below detection when at least half its samples are); or the
+#         year comes from an earlier design era (ANNUAL_SIGNALS_ERAS). A thin
+#         year keeps its value and is drawn.
+# note    why a year is thin (the note says which reason), and any dated note
+#         (SAMPLING_NOTES) that starts in that water year, or a sampling gap that
+#         overlaps a year short of sampled months; "" otherwise.
 # The site's usual count is the median number of calendar months with any
 # sample (any analyte, gated or not: effort counts visits, not values) per
 # calendar year over 2018 to 2025 without 2020, as in the design note
@@ -62,12 +63,55 @@ ANNUAL_SIGNALS_THIN_SHARE <- 0.75
 # value and effort are rounded to 6 places, the contract's rule
 ANNUAL_SIGNALS_DIGITS <- 6L
 
+# The design eras. A card tests within one design era: a water year from before
+# a documented design change that alters the yearly number is thin, and its note
+# gives the reason. One row per site:
+#   last_wy  the last water year of the earlier era: the water year the change
+#            falls in, whose months mix the two designs
+#   reason   the note on a year left out; the year the change falls in reads
+#            "partly <reason>"
+#   id       the change's row in SAMPLING_NOTES (helpers.R), which dates it
+# A water year up to last_wy is left out only when it has a sample of the
+# response from before the change, so a year sampled wholly under the later
+# design stays in. tests/test_annual_signals.R checks each row against
+# SAMPLING_NOTES and the bundle:
+#   60906  SYCA's study reach moved upstream on 2022-01-26, so its water before
+#          and after comes from different stretches of the creek.
+#   16402  Until 2018 NEON also sampled six lakes' inlets and outlets, and the
+#          app averages those samples with the lake's from the same day: for
+#          conductance and DOC alike, the samples behind each sampling day fall
+#          from about 2.4 to 3.8 before 2018 to 1.0 to 2.1 after. TOOK is not
+#          in the change log, and its count does not fall.
+ANNUAL_SIGNALS_ERAS <- data.frame(
+  site = c("SYCA", "BARC", "CRAM", "LIRO", "PRLA", "PRPO", "SUGG"),
+  last_wy = c(2022L, rep(2018L, 6L)),
+  reason = c("before the reach move of January 2022",
+             rep("while inlet and outlet samples were still pooled with the lake's", 6L)),
+  id = c("60906", rep("16402", 6L)),
+  stringsAsFactors = FALSE)
+
 annual_signals_thin_rule <- function()
-  paste0("A water year is thin when fewer of its months were sampled than three quarters of the ",
-         "site's usual count, rounded up (the median months sampled per calendar year over ",
-         "2018 to 2025 without 2020: 12 months need 9, 8 need 6, 6 need 5), or when at least ",
-         "half of its monthly medians are below the detection limit. A thin year keeps its value ",
-         "and is left out of the climate test.")
+  paste0("A water year is thin, and left out of the climate test, when fewer of its months were ",
+         "sampled than three quarters of the site's usual count, rounded up (the median months ",
+         "sampled per calendar year over 2018 to 2025 without 2020: 12 months need 9, 8 need 6, ",
+         "6 need 5), when at least half of its monthly medians are below the detection limit, or ",
+         "when it comes from an earlier design: at SYCA before the study reach moved upstream in ",
+         "January 2022, and at six lakes while inlet and outlet samples were still pooled with the ",
+         "lake's, through water year 2018. The note on each year says which. A thin year keeps ",
+         "its value and is drawn.")
+
+# The design era row for a site, with the date of its change from SAMPLING_NOTES;
+# NULL at a site with no documented design change.
+annual_signals_era <- function(site) {
+  e <- ANNUAL_SIGNALS_ERAS[ANNUAL_SIGNALS_ERAS$site == site, , drop = FALSE]
+  if (!nrow(e)) return(NULL)
+  if (nrow(e) > 1L) stop(sprintf("ANNUAL_SIGNALS_ERAS has more than one row for %s", site), call. = FALSE)
+  start <- SAMPLING_NOTES$start[SAMPLING_NOTES$id == e$id]
+  if (length(start) != 1L || is.na(start))
+    stop(sprintf("ANNUAL_SIGNALS_ERAS names change %s for %s, which is not one dated row of SAMPLING_NOTES",
+                 e$id, site), call. = FALSE)
+  list(last_wy = e$last_wy, reason = e$reason, id = e$id, start = start)
+}
 
 annual_signals_empty <- function()
   data.frame(site = character(), year = integer(), signal = character(), value = numeric(),
@@ -113,9 +157,11 @@ annual_signals_usual_months <- function(L) {
 
 # The labels of the dated notes for one row: a design, site or method change
 # that starts in the water year, and, in a year short of sampled months, a
-# sampling gap that overlaps it.
-annual_signals_notes <- function(site, analyte, wy, short) {
+# sampling gap that overlaps it. `skip` leaves out the change a design era
+# already names (ANNUAL_SIGNALS_ERAS).
+annual_signals_notes <- function(site, analyte, wy, short, skip = character(0)) {
   n <- sampling_notes_for(site, analytes = analyte)
+  n <- n[!n$id %in% skip, , drop = FALSE]
   if (!nrow(n)) return(character(0))
   wy0 <- as.Date(sprintf("%d-10-01", wy - 1L)); wy1 <- as.Date(sprintf("%d-09-30", wy))
   starts <- n$kind %in% c("design", "site", "method") & water_year(n$start) == wy
@@ -135,6 +181,7 @@ annual_signals_one <- function(rows, site, signal, need, usual, through) {
   if (!nrow(a)) return(annual_signals_empty())
   # a blank-concentration non-detect ranks below every reported value
   a$v <- ifelse(is.na(a$value) & a$belowDetection %in% 1L, -Inf, a$value)
+  era <- annual_signals_era(site)
   out <- lapply(split(a, a$wy), function(x) {
     by_month <- split(x, x$month)
     med <- vapply(by_month, function(m) stats::median(m$v), numeric(1))
@@ -143,11 +190,15 @@ annual_signals_one <- function(rows, site, signal, need, usual, through) {
     value <- stats::median(med)
     below <- mean(bdl) >= 0.5
     short <- months < need
-    thin <- short || below
+    # an earlier design era: up to the era's last water year, with a sample from
+    # before the change; "partly" when the year also has samples from after it
+    early <- !is.null(era) && x$wy[1] <= era$last_wy && any(x$collectDate < era$start)
+    thin <- short || below || early
     why <- c(
       if (short) sprintf("%d of %s usual months sampled (needs %d)", months, format(usual), need),
       if (below) sprintf("below detection in %d of %d sampled months", sum(bdl), months),
-      annual_signals_notes(site, analyte, x$wy[1], short))
+      if (early) paste0(if (any(x$collectDate >= era$start)) "partly " else "", era$reason),
+      annual_signals_notes(site, analyte, x$wy[1], short, skip = era$id))
     data.frame(site = site, year = as.integer(x$wy[1]), signal = signal,
                value = if (is.finite(value)) round(value, ANNUAL_SIGNALS_DIGITS) else NA_real_,
                unit = ANNUAL_SIGNALS_UNITS[[signal]],

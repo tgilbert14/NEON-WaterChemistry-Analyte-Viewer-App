@@ -5,10 +5,14 @@
 #      content (every column but value and effort identical, NA positions
 #      identical, value and effort within 1e-6, attributes identical);
 #   3. an independent recomputation of every row with dplyr from the rows the
-#      app reads (water year, month-balanced median, months sampled, thin);
-#   4. the rules on small fixtures: water years, month balance, thin years,
-#      below-detection years, dated notes, unfinished water years;
-#   5. base rates on the committed feed.
+#      app reads (water year, month-balanced median, months sampled, thin, with
+#      the design eras taken from SAMPLING_NOTES rather than the script's table);
+#   4. the design era table against SAMPLING_NOTES and the bundle: every
+#      documented change to conductance or DOC is in it, and each one alters
+#      the yearly number it leaves out;
+#   5. the rules on small fixtures: water years, month balance, thin years,
+#      below-detection years, design eras, dated notes, unfinished water years;
+#   6. base rates on the committed feed.
 # The fix for 1 and 2 is: Rscript --vanilla scripts/build_annual_signals.R, then
 # commit data/annual_signals.rds. Offline; helpers.R only loads dplyr + tidyr.
 args <- commandArgs(trailingOnly = FALSE)
@@ -77,6 +81,15 @@ usual <- G |>
   summarise(usual = if (any(cy %in% c(2018:2019, 2021:2025))) median(table(cy[cy %in% c(2018:2019, 2021:2025)])) else median(table(cy)),
             .groups = "drop") |>
   mutate(need = ceiling(0.75 * usual))
+# the design changes, from SAMPLING_NOTES: SYCA's reach move (60906) and the six
+# lakes' pooled inlet and outlet samples (16402); a water year through the one
+# the change falls in, with a sample from before the change, is left out
+changes <- SAMPLING_NOTES[SAMPLING_NOTES$id %in% c("60906", "16402"), c("id", "site", "start")]
+check(nrow(changes) == 2L, "SAMPLING_NOTES lacks change 60906 or 16402")
+era_by_site <- do.call(rbind, lapply(seq_len(nrow(changes)), function(i)
+  data.frame(site = strsplit(changes$site[i], "|", fixed = TRUE)[[1]], change = changes$start[i],
+             stringsAsFactors = FALSE)))
+check(!anyDuplicated(era_by_site$site), "a site with two design changes needs its own oracle")
 oracle <- G |>
   filter(analyte %in% c("specificConductanceField", "DOC"), !implausible,
          !is.na(value) | belowDetection %in% 1L) |>
@@ -84,13 +97,17 @@ oracle <- G |>
          wy = as.integer(format(collectDate, "%Y")) + (mo >= 10L),
          v = if_else(is.na(value), -Inf, value)) |>
   filter(as.Date(paste0(wy, "-09-30")) <= through) |>
+  left_join(era_by_site, by = "site") |>
   group_by(site, analyte, wy, mo) |>
-  summarise(m = median(v), bdl = mean(belowDetection %in% 1L) >= 0.5, .groups = "drop") |>
+  summarise(m = median(v), bdl = mean(belowDetection %in% 1L) >= 0.5,
+            pre = any(!is.na(change) & collectDate < change),
+            post = any(!is.na(change) & collectDate >= change), .groups = "drop") |>
   group_by(site, analyte, wy) |>
-  summarise(value = median(m), months = n(), below = mean(bdl) >= 0.5, .groups = "drop") |>
+  summarise(value = median(m), months = n(), below = mean(bdl) >= 0.5,
+            early = any(pre), mixed = any(pre) & any(post), .groups = "drop") |>
   left_join(usual, by = "site") |>
   mutate(signal = if_else(analyte == "DOC", "swc_doc", "swc_spc"),
-         thin = months < need | below,
+         thin = months < need | below | early,
          value = if_else(is.finite(value), value, NA_real_))
 joined <- merge(as.data.frame(committed), as.data.frame(oracle), by.x = c("site", "year", "signal"),
                 by.y = c("site", "wy", "signal"), all = TRUE, suffixes = c("", ".o"))
@@ -101,8 +118,56 @@ ok <- !is.na(joined$value)
 check(max(abs(joined$value[ok] - joined$value.o[ok])) < 1e-6, "the recomputation disagrees on a value")
 check(all(joined$effort == joined$months), "the recomputation disagrees on months sampled")
 check(identical(joined$thin, joined$thin.o), "the recomputation disagrees on a thin flag")
+# a year left out for its design era says so, "partly" where it mixes the two
+reason_of <- setNames(ANNUAL_SIGNALS_ERAS$reason, ANNUAL_SIGNALS_ERAS$site)
+for (i in which(joined$early)) {
+  want <- paste0(if (joined$mixed[i]) "partly " else "", reason_of[[joined$site[i]]])
+  check(want %in% strsplit(joined$note[i], "; ", fixed = TRUE)[[1]],
+        sprintf("%s %s %d: the note does not say \"%s\"", joined$site[i], joined$signal[i], joined$year[i], want))
+}
+check(!any(grepl("partly|before the reach move|inlet and outlet", joined$note[!joined$early])),
+      "a year in the later design era carries a design era note")
 
-# ---- 4. the rules on fixtures -------------------------------------------------
+# ---- 4. the design era table against SAMPLING_NOTES and the bundle ------------
+E <- ANNUAL_SIGNALS_ERAS
+check(!anyDuplicated(E$site) && all(E$id %in% SAMPLING_NOTES$id), "ANNUAL_SIGNALS_ERAS: one row per site, each naming a SAMPLING_NOTES row")
+for (i in seq_len(nrow(E))) {
+  n <- SAMPLING_NOTES[SAMPLING_NOTES$id == E$id[i], ]
+  check(E$site[i] %in% strsplit(n$site, "|", fixed = TRUE)[[1]], sprintf("%s is not a site of change %s", E$site[i], E$id[i]))
+  check(identical(E$last_wy[i], water_year(n$start)),
+        sprintf("%s: the earlier era must end with water year %d, the one change %s falls in", E$site[i], water_year(n$start), E$id[i]))
+}
+# every documented design, site or method change that reaches field conductance
+# or DOC at a site has its row: a new one needs a decision here
+touch <- SAMPLING_NOTES[SAMPLING_NOTES$kind %in% c("design", "site", "method") &
+                          .notes_match(SAMPLING_NOTES$analyte, unname(ANNUAL_SIGNALS_ANALYTE)), ]
+pairs_needed <- unlist(lapply(seq_len(nrow(touch)), function(i) {
+  s <- strsplit(touch$site[i], "|", fixed = TRUE)[[1]]
+  if (identical(s, "all")) s <- sort(unique(as.character(G$site)))
+  paste(s, touch$id[i])
+}))
+check(setequal(pairs_needed, paste(E$site, E$id)),
+      paste("documented changes to conductance or DOC and ANNUAL_SIGNALS_ERAS disagree:",
+            paste(setdiff(union(pairs_needed, paste(E$site, E$id)), intersect(pairs_needed, paste(E$site, E$id))), collapse = ", ")))
+# each change alters the yearly number it leaves out: samples of the response on
+# both sides of it, and at the lakes fewer samples behind each sampling day
+# after it (inlet and outlet no longer averaged in)
+for (i in seq_len(nrow(E))) {
+  start <- SAMPLING_NOTES$start[SAMPLING_NOTES$id == E$id[i]]
+  for (a in unname(ANNUAL_SIGNALS_ANALYTE)) {
+    x <- G[G$site == E$site[i] & G$analyte == a, , drop = FALSE]
+    check(any(x$collectDate < start) && any(x$collectDate >= start),
+          sprintf("%s %s: no samples on both sides of change %s", E$site[i], a, E$id[i]))
+    if (identical(E$id[i], "16402"))
+      check(mean(x$n_reps[x$collectDate < start]) > mean(x$n_reps[x$collectDate >= start]),
+            sprintf("%s %s: the samples behind each day do not fall when inlet and outlet sampling ends", E$site[i], a))
+  }
+}
+took <- G[G$site == "TOOK" & G$analyte == "specificConductanceField", , drop = FALSE]
+check(mean(took$n_reps[took$collectDate < as.Date("2018-01-01")]) <= mean(took$n_reps[took$collectDate >= as.Date("2018-01-01")]),
+      "TOOK, not in change log 16402, shows the lakes' fall in samples per day; review ANNUAL_SIGNALS_ERAS")
+
+# ---- 5. the rules on fixtures -------------------------------------------------
 check(identical(water_year(as.Date(c("2019-09-30", "2019-10-01", "2020-12-31", "2021-01-01"))),
                 c(2019L, 2020L, 2021L, 2021L)), "water_year(): October to September, named by its end")
 fx <- function(site, dates, value, below = 0L, analyte = "specificConductanceField", implausible = FALSE)
@@ -145,11 +210,41 @@ o6 <- annual_signals_one(r6, "AAAA", "swc_spc", need = 1L, usual = 2, through = 
 check(identical(o6$year, 2026L), "the water year under way at data_through has no row")
 o6b <- annual_signals_one(r6, "AAAA", "swc_spc", need = 1L, usual = 2, through = as.Date("2026-09-29"))
 check(nrow(o6b) == 0L, "a water year that ends after data_through has no row")
-# dated notes: the SYCA reach move names WY 2022; the COVID gap names a 2020
-# year short of months only
+# design eras: SYCA's reach move on 2022-01-26 falls in water year 2022, which
+# mixes the two reaches and is left out "partly"; a full year before it is left
+# out; the first year after it is tested. The reach move's dated note is not
+# repeated beside the era note.
 r7 <- fx("SYCA", c(sprintf("2021-%02d-15", 10:12), sprintf("2022-%02d-15", 1:9)), 400 + 1:12)
 o7 <- annual_signals_one(r7, "SYCA", "swc_spc", need = 6L, usual = 8, through = sep30)
-check(!o7$thin && o7$note == "Jan 2022 study reach move", "the reach move is noted in water year 2022")
+check(o7$thin && o7$note == "partly before the reach move of January 2022" && is.finite(o7$value),
+      "the water year of the reach move is left out, partly before it, and keeps its value")
+o7a <- annual_signals_one(fx("SYCA", sprintf("2021-%02d-15", 1:9), 400 + 1:9), "SYCA", "swc_spc",
+                          need = 6L, usual = 8, through = sep30)
+check(o7a$thin && o7a$note == "before the reach move of January 2022", "a water year before the reach move is left out")
+o7b <- annual_signals_one(fx("SYCA", sprintf("2023-%02d-15", 1:9), 400 + 1:9), "SYCA", "swc_spc",
+                          need = 6L, usual = 8, through = sep30)
+check(!o7b$thin && o7b$note == "", "a water year after the reach move is tested")
+o7c <- annual_signals_one(fx("SYCA", sprintf("2019-%02d-15", 1:4), 400 + 1:4), "SYCA", "swc_spc",
+                          need = 6L, usual = 8, through = sep30)
+check(o7c$thin && o7c$note == "4 of 8 usual months sampled (needs 6); before the reach move of January 2022",
+      "a short year before the reach move gives both reasons")
+# the lakes: water year 2018 with an October 2017 sample mixes the designs; one
+# sampled only from January 2018 on is wholly the later design and is tested;
+# TOOK is not in change log 16402
+lake <- "while inlet and outlet samples were still pooled with the lake's"
+o9 <- annual_signals_one(fx("CRAM", c("2017-10-15", sprintf("2018-%02d-15", 5:9)), 4 + (1:6) / 10, analyte = "DOC"),
+                         "CRAM", "swc_doc", need = 5L, usual = 6, through = sep30)
+check(o9$thin && o9$note == paste("partly", lake), "a lake's water year 2018 with a 2017 sample is left out, partly")
+o9a <- annual_signals_one(fx("CRAM", sprintf("2018-%02d-15", 4:9), 4 + (1:6) / 10, analyte = "DOC"),
+                          "CRAM", "swc_doc", need = 5L, usual = 6, through = sep30)
+check(!o9a$thin && o9a$note == "", "a lake's water year sampled only after inlet and outlet sampling ended is tested")
+o9b <- annual_signals_one(fx("CRAM", sprintf("2017-%02d-15", 4:9), 4 + (1:6) / 10, analyte = "DOC"),
+                          "CRAM", "swc_doc", need = 5L, usual = 6, through = sep30)
+check(o9b$thin && o9b$note == lake, "a lake's water year 2017 is left out")
+o9c <- annual_signals_one(fx("TOOK", sprintf("2017-%02d-15", 4:9), 4 + (1:6) / 10, analyte = "DOC"),
+                          "TOOK", "swc_doc", need = 5L, usual = 6, through = sep30)
+check(!o9c$thin && o9c$note == "", "TOOK has no design era")
+# dated notes: the COVID gap names a 2020 year short of months only
 r8 <- fx("BBBB", sprintf("2020-%02d-15", c(1, 2, 5, 7, 8, 9)), 1:6)
 o8 <- annual_signals_one(r8, "BBBB", "swc_spc", need = 9L, usual = 12, through = sep30)
 check(o8$thin && o8$note == "6 of 12 usual months sampled (needs 9); 2020 to 2021: COVID, fewer visits",
@@ -168,7 +263,7 @@ u <- annual_signals_usual_months(rbind(vis("AAAA", c(2018:2019, 2021:2025), 1:12
 check(identical(u$usual, c(12, 8, 6)) && identical(u$need, c(9L, 6L, 5L)),
       "usual months: 12 need 9, 8 need 6, 6 need 5, and 2020 is left out")
 
-# ---- 5. base rates on the committed feed --------------------------------------
+# ---- 6. base rates on the committed feed --------------------------------------
 # A thin share of 0% or above 50% would mean the rule or the effort count broke.
 for (s in names(ANNUAL_SIGNALS_ANALYTE)) {
   x <- committed[committed$signal == s, , drop = FALSE]
@@ -184,7 +279,11 @@ check(all(is.na(v) | (v > 0.5 & v < 20000)), "a yearly conductance outside 0.5 t
 v <- committed$value[committed$signal == "swc_doc"]
 check(all(is.na(v) | (v >= 0 & v < 200)), "a yearly DOC outside 0 to 200 mg/L")
 check(max(committed$year) <= as.integer(format(through, "%Y")), "a water year after data_through")
+# the design eras leave out years only at their seven sites
+era_rows <- grepl("before the reach move|inlet and outlet samples were still pooled", committed$note)
+check(all(committed$thin[era_rows]) && setequal(unique(committed$site[era_rows]), ANNUAL_SIGNALS_ERAS$site),
+      "design era notes outside the seven sites, or on a year not left out")
 
-cat(sprintf("test_annual_signals: OK (%d rows, %d sites, water years %d to %d, %d thin)\n",
+cat(sprintf("test_annual_signals: OK (%d rows, %d sites, water years %d to %d, %d thin, %d of them for an earlier design era)\n",
             nrow(committed), length(unique(committed$site)), min(committed$year), max(committed$year),
-            sum(committed$thin)))
+            sum(committed$thin), sum(era_rows)))

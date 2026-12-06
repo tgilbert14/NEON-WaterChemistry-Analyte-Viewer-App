@@ -2486,7 +2486,7 @@ server <- function(input, output, session) {
     m <- cp$m; L <- cp$L; w <- DRV_WORDS[[st$response]]
     tested <- m[!m$thin, , drop = FALSE]
     m$pos <- label_positions(m$x, m$y)       # close points put their years on different sides
-    m$tip <- ifelse(m$thin, "<br>thin: drawn, left out of the test", "")
+    m$tip <- ifelse(m$thin, paste0("<br>left out of the test: ", htmltools::htmlEscape(sub("\\.$", "", m$note))), "")
     hover <- paste0("Water year %{text}<br>", L$label, ": %{x:.0f} ", cp$unit,
                     "<br>", w[["plural"]], ": %{y:.3g} ", w[["unit"]], "%{customdata}<extra></extra>")
     p <- plot_ly()
@@ -2499,7 +2499,7 @@ server <- function(input, output, session) {
                      cliponaxis = FALSE,
                      marker = if (thin) list(size = 9, color = "rgba(0,0,0,0)", line = list(color = "#8a949c", width = 1.5))
                               else list(size = 9, color = COL$main),
-                     name = if (thin) "thin water year" else "water year tested", hovertemplate = hover)
+                     name = if (thin) "water year left out" else "water year tested", hovertemplate = hover)
     }
     if (nrow(tested) >= 6 && is.finite(L$r)) {
       fit <- stats::lm(y ~ x, data = tested); xs <- range(tested$x)
@@ -2552,13 +2552,12 @@ server <- function(input, output, session) {
           tags$td(if (links$n[i] >= 6) fmt_r(links$r[i]) else ""),
           tags$td(if (links$n[i] >= 6) fmt_p(links$p_adj[i]) else "")))))
     }
-    # the water years the test left out, and notes on the ones it kept; only
-    # where a driver is tested
-    f <- if (tested) drv_feed_rows(CLIM_FEED, s, st$response) else NULL
-    thin <- if (!is.null(f)) f[f$thin, , drop = FALSE] else NULL
-    noted <- if (!is.null(f)) f[!f$thin & nzchar(f$note), , drop = FALSE] else NULL
-    year_list <- function(x) tags$ul(class = "drv-years",
-      lapply(seq_len(nrow(x)), function(i) tags$li(sprintf("%d: %s.", x$year[i], sub("\\.$", "", x$note[i])))))
+    # the water years the test left out, each with its reason (too few months,
+    # mostly below detection, or an earlier design era), and notes on the ones
+    # it kept; only where a driver is tested
+    left_out <- if (tested) drv_year_notes(CLIM_FEED, s, st$response, left_out = TRUE) else character(0)
+    noted <- if (tested) drv_year_notes(CLIM_FEED, s, st$response, left_out = FALSE) else character(0)
+    year_list <- function(items) tags$ul(class = "drv-years", lapply(items, tags$li))
     wy_last <- CLIM$meta$years[2]
     px <- CLIM$pixel[CLIM$pixel$site == s, , drop = FALSE]
     showModal(modalDialog(
@@ -2574,20 +2573,20 @@ server <- function(input, output, session) {
       if (!is.null(cp)) tagList(
         plotlyOutput("drv_scatter", height = "320px"),
         tags$p(class = "drv-modal-note",
-          if (n_tested < 6) sprintf("%d of 6 water years so far. No direction or correlation is drawn before six.", n_tested)
-          else paste("Each point is one water year (October to September, named by the year it ends in) against the same",
-                     "water year's weather. Hollow points are thin water years: drawn, and left out of the test.",
-                     "The dashed line is a straight-line fit to the filled points.")),
+          paste(c("Each point is one water year (October to September, named by the year it ends in) against the same water year's weather.",
+                  if (any(cp$m$thin)) "Hollow points are water years left out of the test; the list below says why.",
+                  if (n_tested < 6) sprintf("%d of 6 water years so far: no direction or correlation is drawn before six.", n_tested)
+                  else "The dashed line is a straight-line fit to the filled points."), collapse = " ")),
         context),
       if (!is.null(tab)) tagList(
         tags$p(class = "drv-modal-note", tags$b("Every driver tried on this card. "),
                "Only the expected main driver can be called supported; a second driver can say no more than suggestive. ",
                "The corrected p counts every driver tried."),
         div(class = "drv-table-wrap", tab)),
-      if (!is.null(thin) && nrow(thin)) tagList(
+      if (length(left_out)) tagList(
         tags$p(class = "drv-modal-note drv-list-head", tags$b("Water years left out of the test.")),
-        year_list(thin)),
-      if (!is.null(noted) && nrow(noted)) tagList(
+        year_list(left_out)),
+      if (length(noted)) tagList(
         tags$p(class = "drv-modal-note drv-list-head", tags$b("Notes on water years in the test."),
                " They are tested with the rest."),
         year_list(noted)),

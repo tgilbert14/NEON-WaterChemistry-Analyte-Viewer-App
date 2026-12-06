@@ -1324,7 +1324,7 @@ clim_utf8 <- function(x) {
   if (is.list(x)) return(lapply(x, clim_utf8))
   if (!is.character(x)) return(x)
   u <- !is.na(x) & Encoding(x) == "unknown" & validUTF8(x)
-  Encoding(x)[u] <- "UTF-8"
+  if (any(u)) Encoding(x)[u] <- "UTF-8"
   x
 }
 
@@ -1342,11 +1342,12 @@ drv_responses <- function(b, site) {
   if (any(has_lead)) names(DRV_RESPONSES)[has_lead] else "swc_spc"
 }
 
-# Which offered response the card opens on: conductance, the design note's lead
-# response, except DOC while DOC is the analyte on screen.
+# Which offered response the card opens on: the analyte on screen when it has a
+# card at this site, otherwise conductance (or the one response a site offers).
 drv_default_response <- function(offered, analyte = NULL) {
   if (!length(offered)) return(NULL)
-  if (identical(analyte, "DOC") && "swc_doc" %in% offered) "swc_doc" else offered[[1]]
+  on_screen <- names(DRV_RESPONSES)[DRV_RESPONSES %in% analyte]
+  if (length(on_screen) && on_screen[[1]] %in% offered) on_screen[[1]] else offered[[1]]
 }
 
 # One site's rows of the feed for one response, oldest water year first.
@@ -1354,6 +1355,17 @@ drv_feed_rows <- function(feed, site, response) {
   if (is.null(feed)) return(NULL)
   f <- feed[feed$site == site & feed$signal == response, , drop = FALSE]
   if (nrow(f)) f[order(f$year), , drop = FALSE] else NULL
+}
+
+# The detail's lists of water years, one "2019: <note>." line each: the years
+# left out of the test (left_out = TRUE; the note says why: too few months,
+# mostly below detection, or an earlier design era), or the tested years that
+# carry a note (left_out = FALSE).
+drv_year_notes <- function(feed, site, response, left_out) {
+  f <- drv_feed_rows(feed, site, response)
+  if (is.null(f)) return(character(0))
+  f <- f[f$thin == left_out & nzchar(f$note), , drop = FALSE]
+  clim_utf8(sprintf("%d: %s.", f$year, sub("\\.$", "", f$note)))
 }
 
 # The stated test: thin water years and undefined values are left out.

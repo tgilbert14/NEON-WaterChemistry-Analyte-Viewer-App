@@ -1,8 +1,11 @@
 # The climate driver card on the Seasonal pattern tab (helpers.R: drv_*), run on
 # the committed layer (R/climate.R, data/climate_aquatic.rds,
 # data/driver_priors.csv) and the committed feed (data/annual_signals.rds):
-#   - which yearly response each site offers, and the switch sites;
+#   - which yearly response each site offers, the switch sites, and the one the
+#     card opens on (the analyte on screen where it has a card, else conductance);
 #   - the stated drivers at SYCA, the "no driver" cards at BLWA and PRPO;
+#   - one design era: SYCA from the reach move, CRAM's DOC from 2019, and the
+#     detail's list of water years left out giving each reason;
 #   - no r and no fit line under six water years, thin years never tested;
 #   - the pixel caveat exactly where the layer gives one;
 #   - the house wording rules on every line of every card.
@@ -35,12 +38,29 @@ check(identical(both, c("BLDE", "COMO", "HOPB", "LECO", "LEWI", "MAYF", "POSE", 
 check(identical(offered$CRAM, "swc_doc"), "CRAM offers DOC only: its one stated driver")
 check(all(vapply(offered[setdiff(sites, c(both, "CRAM"))], identical, logical(1), "swc_spc")),
       "every other site offers conductance alone")
+# the card opens on the analyte on screen when that analyte has a card at the
+# site, otherwise on conductance (or the one response a site offers)
 check(identical(drv_default_response(c("swc_spc", "swc_doc"), "Ca"), "swc_spc") &&
         identical(drv_default_response(c("swc_spc", "swc_doc"), "DOC"), "swc_doc") &&
+        identical(drv_default_response(c("swc_spc", "swc_doc"), "specificConductanceField"), "swc_spc") &&
+        identical(drv_default_response(c("swc_spc", "swc_doc"), NULL), "swc_spc") &&
         identical(drv_default_response("swc_doc", "Ca"), "swc_doc") &&
+        identical(drv_default_response("swc_doc", "specificConductanceField"), "swc_doc") &&
         identical(drv_default_response("swc_spc", "DOC"), "swc_spc") &&
         is.null(drv_default_response(character(0), "DOC")),
-      "the default: conductance, DOC while DOC is the analyte on screen and offered")
+      "the default: the analyte on screen where it has a card, otherwise conductance")
+check(identical(drv_default_response(offered$COMO, "DOC"), "swc_doc") &&
+        identical(drv_default_response(offered$COMO, "NO3+NO2 - N"), "swc_spc") &&
+        identical(drv_default_response(offered$SYCA, "DOC"), "swc_spc") &&
+        identical(drv_default_response(offered$CRAM, "specificConductanceField"), "swc_doc"),
+      "the default at COMO (both), SYCA (conductance) and CRAM (DOC)")
+# app.R opens the card on that default for the analyte on screen, on a new site
+# or a new analyte, and draws the switch on it
+app_src <- paste(readLines("app.R", warn = FALSE), collapse = "\n")
+check(grepl("observeEvent(list(input$site, main_a()), {", app_src, fixed = TRUE) &&
+        grepl("def <- drv_default_response(off, main_a())", app_src, fixed = TRUE) &&
+        grepl("selected = drv_default_response(off, isolate(main_a()))", app_src, fixed = TRUE),
+      "app.R no longer opens the card on the analyte on screen (drv_default_response with main_a())")
 
 # ---- every card ------------------------------------------------------------------
 cards <- list()
@@ -101,8 +121,20 @@ check(identical(syca$test$links$driver[syca$test$links$role == "second"], "preci
       "SYCA's second stated driver is the July to September rain")
 check(grepl("2022 reach move", syca$test$priors$waiting_for[syca$test$priors$tier == "lead"], fixed = TRUE),
       "SYCA's stated lead names the 2022 reach move among what it waits for")
-check(grepl("Jan 2022 study reach move", FEED$note[FEED$site == "SYCA" & FEED$year == 2022L & FEED$signal == "swc_spc"],
-            fixed = TRUE), "the feed notes the SYCA reach move in water year 2022")
+# one design era: SYCA tests only water years after the reach move of January
+# 2022, and the detail's list of years left out says why for each earlier one;
+# the card itself adds no line for it
+syca_lead <- syca$test$links[syca$test$links$role == "lead", ]
+syca_used <- as.integer(strsplit(syca_lead$years, ",", fixed = TRUE)[[1]])
+check(length(syca_used) > 0L && all(syca_used >= 2023L), "SYCA tests a water year from before the reach move")
+syca_out <- drv_year_notes(FEED, "SYCA", "swc_spc", left_out = TRUE)
+check(all(c("2019: before the reach move of January 2022.", "2021: before the reach move of January 2022.",
+            "2022: partly before the reach move of January 2022.") %in% syca_out) &&
+        any(grepl("^2017: 4 of 8 usual months sampled \\(needs 6\\); before the reach move of January 2022\\.$", syca_out)),
+      paste("SYCA's list of water years left out:", paste(syca_out, collapse = " | ")))
+check(!any(grepl("reach move", lines_of(syca), fixed = TRUE)), "the reach move belongs in the detail, not on SYCA's card")
+check(!any(grepl("reach move", drv_year_notes(FEED, "SYCA", "swc_spc", left_out = FALSE), fixed = TRUE)),
+      "a tested SYCA year still carries the reach move note")
 blwa <- cards[["BLWA swc_spc"]]
 check(identical(blwa$lines$tier, "none") &&
         identical(blwa$lines$caveat, "Waiting for NEON discharge or basin-mean precipitation."),
@@ -114,6 +146,14 @@ cram <- cards[["CRAM swc_doc"]]
 check(grepl("October to September", cram$lines$driver, fixed = TRUE) &&
         grepl("Pace and Cole", cram$test$priors$source_label[cram$test$priors$tier == "lead"], fixed = TRUE),
       "CRAM's DOC card names October to September precipitation (Pace and Cole 2002)")
+# one design era at the lakes: CRAM's DOC tests water years from 2019, after
+# inlet and outlet samples stopped being pooled with the lake's
+cram_used <- as.integer(strsplit(cram$test$links$years[cram$test$links$role == "lead"], ",", fixed = TRUE)[[1]])
+check(length(cram_used) > 0L && all(cram_used >= 2019L), "CRAM tests a water year with inlet and outlet samples pooled in")
+cram_out <- drv_year_notes(FEED, "CRAM", "swc_doc", left_out = TRUE)
+check(all(c("2017: while inlet and outlet samples were still pooled with the lake's.",
+            "2018: partly while inlet and outlet samples were still pooled with the lake's.") %in% cram_out),
+      paste("CRAM's list of water years left out:", paste(cram_out, collapse = " | ")))
 
 # ---- the pixel caveat, exactly where the layer gives one -------------------------
 with_pixel <- sort(unique(vapply(Filter(function(cd) !is.null(cd$lines$pixel_caveat), cards),
