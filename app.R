@@ -3256,6 +3256,13 @@ server <- function(input, output, session) {
   enter_site <- function(site, tab = "Overview", push = TRUE) {
     if (is.null(site) || length(site) != 1 || !(site %in% D$sites_meta$site)) return(invisible())
     same_view <- isTRUE(isolate(loaded())) && identical(isolate(input$site), site)
+    # The working veil says when a site is ready: shiny:inputchanged on the site
+    # input raises it and the next shiny:idle clears it. With the tabs hidden and
+    # this site already selected (a deep link to the default site, or a return to
+    # the site just left), the value does not change, and the event fires only
+    # because the select binding reports every update. The reveal below raises
+    # the veil itself, so this path does not depend on that.
+    veil_on_reveal <- !isTRUE(isolate(loaded())) && identical(isolate(input$site), site)
     phone <- isTRUE(isolate(narrow()))
     updateSelectizeInput(session, "site", selected = site)
     if (isTRUE(push) && !same_view)
@@ -3270,6 +3277,11 @@ server <- function(input, output, session) {
     session$onFlushed(function() {
       shinyjs::hide("splash"); shinyjs::show("mainTabsWrap")
       shinyjs::hide("splashGuide")
+      if (veil_on_reveal) {
+        shinyjs::runjs("if (window.wcVeilOn) wcVeilOn();")
+        # cleared at the next shiny:idle; if no work follows, at the next flush
+        session$onFlushed(function() shinyjs::runjs("if (window.wcVeilOff) wcVeilOff();"), once = TRUE)
+      }
       # phone: the summary strip + band push the tabs below the fold; land on them
       if (phone)
         shinyjs::runjs("setTimeout(function(){var e=document.getElementById('main_tabs');if(e)e.closest('.card').scrollIntoView({behavior:'auto',block:'start'});},150)")
