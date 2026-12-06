@@ -13,31 +13,51 @@
   (`neon-annual-signals-v1`) from the committed bundle: `swc_spc` and
   `swc_doc`, one value per site and water year (October to September, named by
   the year it ends in), the median of the monthly medians; effort is the months
-  sampled. A water year is thin with fewer than three quarters of the site's
-  usual months or with at least half its months mostly below detection; the
-  values the app gates as implausible are left out. 725 rows, 34 sites, water
-  years 2012 to 2026, 103 thin. `tests/test_annual_signals.R` rebuilds the feed
-  and compares it by content, recomputes every row with dplyr, and checks
-  fixtures and base rates.
+  sampled. Thin means left out of the test: fewer than three quarters of the
+  site's usual months, at least half its months mostly below detection, or an
+  earlier design era; the note says which. The values the app gates as
+  implausible are left out. 725 rows, 34 sites, water years 2012 to 2026, 137
+  thin, 55 of them for an earlier design era. `tests/test_annual_signals.R`
+  rebuilds the feed and compares it by content, recomputes every row with
+  dplyr (eras taken from `SAMPLING_NOTES`, not the script's table), and checks
+  the era table, fixtures and base rates.
+- One design era per test (the lead's decision on this pull request). The rule
+  is one table, `ANNUAL_SIGNALS_ERAS` in `scripts/annual_signals.R`: SYCA's
+  water years through 2022, before the reach move of January 2022 (change log
+  60906; 2022 mixes the two reaches and reads "partly"), and water years
+  through 2018 at BARC, CRAM, LIRO, PRLA, PRPO and SUGG, while inlet and outlet
+  samples were still pooled with the lake's (16402). The change alters both
+  yearly numbers at those lakes: the samples behind each sampling day fall
+  from about 2.4 to 3.8 before 2018 to 1.0 to 2.1 after, for conductance and
+  DOC alike, and not at TOOK, which the change log does not name. A year up to
+  the last earlier-era one stays in when none of its samples predates the
+  change. The test fails when a documented design, site or method change that
+  reaches conductance or DOC has no row.
 - The card, below the seasonal chart: the setting line, the driver line, the
   caveat line and, at COMO, MCRA, REDB and TECR, the pixel caveat. Conductance
   at 24 sites, DOC alone at CRAM, and a switch at the nine streams where both
-  have a stated driver (BLDE, COMO, HOPB, LECO, LEWI, MAYF, POSE, WALK, WLOU),
-  opening on DOC while DOC is the analyte on screen. Of the 43 cards: 4
-  suggestive (KING, MAYF and REDB conductance, LEWI DOC), 29 no clear link, 1
-  too few (WALK DOC, 5 of 6 water years so far) and 9 with no stated driver
-  (BARC, SUGG, LIRO, PRLA, PRPO, TOOK, BLWA, FLNT, TOMB). The footer link opens
-  the detail: the water years against the driver (thin ones hollow, labels
-  placed by `label_positions()`), the drivers tried with r and corrected p,
-  the water years left out and the noted ones, how the yearly number is made,
-  and where the weather comes from.
+  have a stated driver (BLDE, COMO, HOPB, LECO, LEWI, MAYF, POSE, WALK, WLOU).
+  It opens on the analyte on screen when that analyte has a card at the site,
+  otherwise on conductance. Of the 34 cards a site opens on: 3 suggestive
+  (KING, MAYF and REDB conductance), 21 no clear link, 1 too few (SYCA, 2 of 6
+  water years so far) and 9 with no stated driver (BARC, SUGG, LIRO, PRLA,
+  PRPO, TOOK, BLWA, FLNT, TOMB). With the DOC side of the switches, 43 cards:
+  4 suggestive (LEWI DOC added), 28 no clear link, 2 too few (WALK DOC, 5 of
+  6) and the same 9. CRAM's DOC tests 2019 to 2025: 7 water years, r = +0.42,
+  p = 0.36, no clear link. The footer link opens the detail: the water years
+  against the driver (those left out hollow, labels placed by
+  `label_positions()`), the drivers tried with r and corrected p, the water
+  years left out with each reason and the noted ones, how the yearly number is
+  made, and where the weather comes from.
 - Published files: twelve. `app.R` sorts its list by code point
   (`method = "radix"`), the order of the receipt checks' `jq sort_by(.key)`;
   a locale sort puts `R/climate.R` after `data/` and the receipt would never
   match. `manifest.json` regenerated with `node ci/manifest.mjs fix`.
-- CI: `tests/test_climate_card.R` builds every card; `ci/test.sh` runs
-  `climate_ci_check("data", "aquatic", c("swc_spc", "swc_doc"))`; the browser
-  smoke requires REDB's card on the Seasonal pattern tab.
+- CI: `tests/test_climate_card.R` builds every card and pins the response the
+  card opens on (and the `app.R` wiring that passes the analyte on screen), the
+  SYCA and CRAM eras and the detail's list of years left out; `ci/test.sh`
+  runs `climate_ci_check("data", "aquatic", c("swc_spc", "swc_doc"))`; the
+  browser smoke requires REDB's card on the Seasonal pattern tab.
 - Refresh: the producer rebuilds the feed before `write_manifest.R`, the
   validator runs `tests/test_annual_signals.R` (it passes with only that job's
   packages: jsonlite, digest, dplyr, tidyr, tibble), and the publisher carries
