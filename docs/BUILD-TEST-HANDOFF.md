@@ -1,5 +1,18 @@
 # Build, test, and handoff record
 
+## 2026-12-09 MST - dialog focus returns to the opener, and the page scrolls after a dialog chain
+
+- `www/dialog-focus.js`, the shared suite block (version 3, byte copy, md5
+  `338865f7e26cdabb3a69d02cb55c52fc`), loaded in `app.R` right after
+  `pincards.js` with `wc_asset()`. It joins `WATER_RUNTIME_FILES`,
+  `scripts/runtime_manifest_files.R` and `APP_FILES`: 13 published files, so
+  the runtime receipt changes. The phone session checks it through
+  `DIALOG_OPENERS` in `ci/app.conf`; `scripts/browser_smoke.mjs` checks the
+  one dialog chain (About this site, then How this site was sampled).
+  **Next action:** after the merge, TG-Data-Apps `.claude/neon/suite.json`
+  needs `www/dialog-focus.js` in water-chem's receipt files, or the suite
+  probe reports live != HEAD on a live app that matches.
+
 ## 2026-12-06 MST - the shared climate layer 2026-12-4, statistics kept on one line, and the CI guard
 
 - Branch `layer/2026-12-4` from `main` `c5e8361`, a draft pull request; a
