@@ -2,8 +2,8 @@
 
 ## 2026-12-09 MST - dialog focus returns to the opener, and the page scrolls after a dialog chain
 
-- `www/dialog-focus.js`, the shared suite block (version 3, byte copy, md5
-  `338865f7e26cdabb3a69d02cb55c52fc`), loaded in `app.R` right after
+- `www/dialog-focus.js`, the shared suite block (version 4, byte copy, md5
+  `8f62d373fa194fc91c31a124a2ef33ed`), loaded in `app.R` right after
   `pincards.js` with `wc_asset()`. It joins `WATER_RUNTIME_FILES`,
   `scripts/runtime_manifest_files.R` and `APP_FILES`: 13 published files, so
   the runtime receipt changes. The phone session checks it through
