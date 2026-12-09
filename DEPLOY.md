@@ -7,7 +7,7 @@ The landing cover is GitHub Pages, served from `docs/`:
 
 ```
   Posit Connect Cloud                         GitHub Pages (docs/)
-  └─ runs the twelve-file runtime allowlist   └─ landing cover, og:image card,
+  └─ runs the 13-file runtime allowlist       └─ landing cover, og:image card,
      from main, republished on every push        one link to the app
 ```
 
@@ -15,10 +15,11 @@ The landing cover is GitHub Pages, served from `docs/`:
 
 Connect Cloud deploys from the public GitHub repo (`main`, primary file `app.R`) using
 `manifest.json`, and republishes on every push to `main`. The runtime contract is exactly the
-twelve files in `scripts/runtime_manifest_files.R`: `app.R`, `helpers.R`,
+thirteen files in `scripts/runtime_manifest_files.R`: `app.R`, `helpers.R`,
 `scripts/water_unit_contract.R`, `R/climate.R`, `data/annual_signals.rds`,
 `data/climate_aquatic.rds`, `data/codebook.csv`, `data/driver_priors.csv`, `data/neon_swc.rds`,
-`data/search_index.rds`, `www/pincards.js` and `www/vendor/html-to-image-1.11.11.js`. No
+`data/search_index.rds`, `www/dialog-focus.js`, `www/pincards.js` and
+`www/vendor/html-to-image-1.11.11.js`. No
 recovery backups, cache, `legacy/`, README images or download-only packages.
 
 The climate driver card needs four of them: the shared climate layer `R/climate.R` (version

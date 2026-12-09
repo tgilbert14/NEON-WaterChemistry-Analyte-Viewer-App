@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 
 // A real browser session against the Water Chemistry app: a deep link, three
-// tabs, a site change through the picker map, and the map's markers. The curl
-// smoke proves the HTML arrived; this proves the Shiny session works.
+// tabs, a site change through the picker map, the map's markers, and a dialog
+// opened from a dialog. The curl smoke proves the HTML arrived; this proves the
+// Shiny session works.
 // Pattern from NEON-My-Little-Inverts scripts/post_deploy_browser.mjs.
 //
 // Every check that depends on the server applying a state change (the ?site=
@@ -101,6 +102,87 @@ async function clickChangeSite(page, label) {
   await waitIdle(page, label);
 }
 
+// The one place a dialog opens from a dialog: "About this site" in a map popup,
+// then "How this site was sampled" inside it. Shiny replaces the open dialog
+// without closing it, so Bootstrap kept the page locked (overflow: hidden) after
+// the last one closed, until www/dialog-focus.js. Opened from the keyboard and
+// closed with Escape: the page must scroll again and focus must be back on the
+// "About this site" button. Returns how far an 800 px wheel moved the page.
+async function dialogChain(page, code) {
+  const label = `${code} About this site, then How this site was sampled`;
+  const opened = await page.evaluate((site) => {
+    const widget = window.HTMLWidgets && window.HTMLWidgets.find("#map");
+    const map = widget && widget.getMap && widget.getMap();
+    if (!map) return false;
+    let hit = null;
+    map.eachLayer((layer) => {
+      const popup = !hit && layer.getPopup && layer.getPopup();
+      const content = popup && popup.getContent();
+      if (typeof content === "string" && content.includes(`'mapInfo','${site}'`)) hit = layer;
+    });
+    if (hit) hit.openPopup();
+    return !!hit;
+  }, code);
+  if (!opened) fail(`${label}: no map popup names ${code}`);
+  const about = page.locator(".leaflet-popup-content .wc-pop-info").first();
+  await about.waitFor({ state: "visible", timeout: stateTimeout });
+  await about.focus();
+  await page.keyboard.press("Enter");
+  const inner = page.locator(".modal.show a.info-link", { hasText: "How this site was sampled" }).first();
+  try {
+    await inner.waitFor({ state: "visible", timeout: stateTimeout });
+  } catch {
+    fail(`${label}: the About this site dialog did not show its sampling link`);
+  }
+  await inner.focus();
+  await page.keyboard.press("Enter");
+  // Escape reaches Bootstrap once the dialog has finished opening and holds focus.
+  try {
+    await page.waitForFunction(() => {
+      const m = document.querySelector(".modal.show");
+      const a = document.activeElement;
+      return !!m && /sampled/i.test(m.querySelector(".modal-title")?.textContent || "") &&
+        getComputedStyle(m).opacity === "1" && !!a && m.contains(a);
+    }, null, { timeout: stateTimeout, polling: 100 });
+  } catch {
+    fail(`${label}: the sampling dialog did not replace the first one`);
+  }
+  await page.keyboard.press("Escape");
+  try {
+    await page.waitForFunction(() => !document.querySelector(".modal.show, .modal-backdrop"),
+      null, { timeout: stateTimeout, polling: 100 });
+  } catch {
+    fail(`${label}: the dialog did not close on Escape`);
+  }
+  await page.waitForTimeout(300);
+  const after = await page.evaluate(() => {
+    const el = document.activeElement;
+    return {
+      overflow: document.body.style.overflow,
+      paddingRight: document.body.style.paddingRight,
+      focus: el && el.classList.contains("wc-pop-info") ? "about" : `${el ? el.tagName : "none"} "${((el && el.textContent) || "").trim().slice(0, 30)}"`,
+    };
+  });
+  if (after.overflow || after.paddingRight) {
+    fail(`${label}: after the last dialog closed the page keeps overflow "${after.overflow}" and padding-right "${after.paddingRight}"`);
+  }
+  if (after.focus !== "about") fail(`${label}: focus is on ${after.focus}, not on the About this site button`);
+  // The wheel goes to the page margin, right of the splash: over the map it
+  // would zoom the map instead.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const view = page.viewportSize();
+  await page.mouse.move(view.width - 40, Math.round(view.height * 0.6));
+  await page.mouse.wheel(0, 800);
+  await page.waitForTimeout(800);
+  const { moved, room } = await page.evaluate(() => ({
+    moved: Math.round(window.scrollY),
+    room: document.documentElement.scrollHeight - window.innerHeight,
+  }));
+  await page.evaluate(() => window.scrollTo(0, 0));
+  if (room > 0 && moved <= 0) fail(`${label}: an 800 px mouse wheel moved the page ${moved} px`);
+  return moved;
+}
+
 const browser = await chromium.launch({ headless: true });
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
@@ -185,10 +267,11 @@ try {
   }
   markers = await page.evaluate(() => window.__wcMarkers || 0);
   if (markers < minMarkers) fail(`the picker map has ${markers} CircleMarker layers, fewer than ${minMarkers}`);
+  const scrolled = await dialogChain(page, "SYCA");
   requireNoPageErrors(pageErrors, "the session");
 
   console.log(
-    `OK: ${base} · REDB deep link, ${tabs.join(", ")} tabs, the REDB climate card, ARIK via mapExplore, ${markers} map markers, no pageerror.`,
+    `OK: ${base} · REDB deep link, ${tabs.join(", ")} tabs, the REDB climate card, ARIK via mapExplore, ${markers} map markers, a dialog opened from a dialog (focus back on About this site, the page scrolls ${scrolled} px), no pageerror.`,
   );
 } finally {
   await browser.close();

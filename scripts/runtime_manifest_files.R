@@ -16,6 +16,7 @@ WATER_RUNTIME_FILES <- c(
   "data/driver_priors.csv",
   "data/neon_swc.rds",
   "data/search_index.rds",
+  "www/dialog-focus.js",
   "www/pincards.js",
   "www/vendor/html-to-image-1.11.11.js"
 )

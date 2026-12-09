@@ -3458,7 +3458,7 @@
   },
   "files": {
     "app.R": {
-      "checksum": "c7da9bf4d1c1ddce9756913dbec8042d"
+      "checksum": "df57541f25a4ff0a1c199369f084fe3e"
     },
     "data/annual_signals.rds": {
       "checksum": "75c3118b775d3cbbd8be90810fc5309a"
@@ -3486,6 +3486,9 @@
     },
     "scripts/water_unit_contract.R": {
       "checksum": "a2e7a87ec353eb0afd8991b4b4ee7505"
+    },
+    "www/dialog-focus.js": {
+      "checksum": "8f62d373fa194fc91c31a124a2ef33ed"
     },
     "www/pincards.js": {
       "checksum": "b7b1a1c40b8031be725868f233979aa5"
