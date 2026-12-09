@@ -207,7 +207,7 @@ Rscript --vanilla scripts/write_manifest.R      # refresh manifest checksums; ke
 ## How it refreshes and deploys
 
 - **Deploy:** Posit Connect Cloud watches `main` and republishes on every push to it, using
-  `manifest.json` (the twelve runtime files in `scripts/runtime_manifest_files.R` and a reviewed
+  `manifest.json` (the thirteen runtime files in `scripts/runtime_manifest_files.R` and a reviewed
   103-package lock at the versions `check` installs; `terra` stays at 1.8-50, and `neonUtilities`
   is not in it). A reviewed merge
   to `main` is the deploy. The `live` workflow then waits until the live app serves the merged

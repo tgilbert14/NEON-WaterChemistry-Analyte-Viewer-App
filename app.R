@@ -77,7 +77,7 @@ WATER_RUNTIME_FILES <- sort(c(
   "app.R", "helpers.R", "scripts/water_unit_contract.R", "R/climate.R",
   "data/annual_signals.rds", "data/climate_aquatic.rds", "data/codebook.csv",
   "data/driver_priors.csv", "data/neon_swc.rds", "data/search_index.rds",
-  "www/pincards.js", "www/vendor/html-to-image-1.11.11.js"
+  "www/dialog-focus.js", "www/pincards.js", "www/vendor/html-to-image-1.11.11.js"
 ), method = "radix")
 WATER_RUNTIME_RECEIPT <- paste(
   unname(tools::md5sum(WATER_RUNTIME_FILES)), collapse = "."
@@ -1598,7 +1598,8 @@ ui <- page_fillable(
   tags$script(src = "vendor/html-to-image-1.11.11.js",
               `data-cdn` = "https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/dist/html-to-image.js",
               onerror = "var s=document.createElement('script');s.src=this.getAttribute('data-cdn');document.head.appendChild(s);"),
-  tags$script(src = wc_asset("pincards.js"))
+  tags$script(src = wc_asset("pincards.js")),
+  tags$script(src = wc_asset("dialog-focus.js"))
 )
 
 #======================================================================
