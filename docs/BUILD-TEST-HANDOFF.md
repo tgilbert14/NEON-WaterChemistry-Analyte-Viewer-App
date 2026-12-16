@@ -1,5 +1,41 @@
 # Build, test, and handoff record
 
+## 2026-12-15 MST - the shared climate layer of 2026-12-15
+
+- Branch `fix/stat-line-breaks` from `main` `ca7b65e`, a draft pull request;
+  a bounded worker for the lead, following
+  `neon-polish-2026-12/BATCH-2026-12-15-BRIEF.md`.
+- `R/climate.R` (`846fe21e`) and `tests/test_climate.R` (`7d518b0a`) copied
+  byte for byte from `LAYER-2026-12-15`. `climate_nbsp()` now also binds <,
+  >, and the two or-equal signs beside r and p, typed or as HTML names. No
+  card line changes: the old and new `climate_nbsp()` give the same text for
+  all 126 card lines the layer test builds.
+- Nothing new is wrapped. The card lines, the detail's "in context" sentence
+  and its setting line already pass through `climate_nbsp()` (2026-12-06), and
+  no string the app writes holds an r or a p with a spaced sign. The
+  Relationship tab's "p-value (slope): ..." is a label and a value, a form
+  `climate_nbsp()` does not bind; the regression's r squared and p print in a
+  chart subtitle and in the PDF, which stay as they are.
+- Measured (this Mac, Playwright 1.62.1 Chromium, mobile viewport with touch,
+  no NEON token, outside requests refused; `main` from `git archive`): SYCA,
+  MAYF and COMO at 320, 375 and 390 px; the Seasonal pattern card for each
+  yearly measurement on its switch, its detail, and the Relationship tab's
+  fit statistics. On `main` and here alike: 33 r or p statistics read, 0
+  split, each one bound by a no-break space; "p-value (slope)" read 9 times,
+  0 split. The statistic text is the same; no console or page errors.
+- `manifest.json`: one checksum (`R/climate.R`) by `node ci/manifest.mjs fix`,
+  13 files. The runtime receipt is worked out from them at start, so nothing
+  else changes.
+- `BOOT_PORT=8420 bash ci/local.sh` passed (2 min 28 s): every test under
+  `tests/` (86 climate checks, 5 skipped), the climate release check, the
+  Connect runtime cold start and browser smoke, boot ok, "phone ok:
+  ?site=SYCA, then ARIK through the picker, at 390 px", manifest 13 files.
+  The refresh verifier's exact index comparison runs on Linux only (CI).
+- Not verified: WebKit, Firefox, a real phone, other widths, text Plotly
+  draws as SVG, the deployed app, the refresh workflow (not dispatched).
+- Next action: green CI on the draft pull request, then a person merges when
+  no refresh run is in progress.
+
 ## 2026-12-09 MST - dialog focus returns to the opener, and the page scrolls after a dialog chain
 
 - `www/dialog-focus.js`, the shared suite block (version 4, byte copy, md5
